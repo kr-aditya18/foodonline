@@ -420,6 +420,7 @@
                         if (errorDetail.description) msg += '\n\n' + errorDetail.description;
                         return alert(msg);
                     }
+                    if (orderData.error) { return alert(orderData.error); }
                     window.location.href = '/orders/order_complete/?order_number='
                         + orderData.order_number
                         + '&payment_id='
