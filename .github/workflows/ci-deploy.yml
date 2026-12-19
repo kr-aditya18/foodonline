@@ -74,8 +74,30 @@ jobs:
           pip install pip-audit
           pip-audit -r requirements.txt
 
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t foodonline:ci .
+
+      - name: GeoDjango native libraries load inside the image
+        run: |
+          docker run --rm --entrypoint python foodonline:ci -c "
+          from django.contrib.gis.geos import GEOSGeometry, geos_version
+          from django.contrib.gis import gdal
+          print('GEOS', geos_version().decode())
+          print('GDAL', gdal.gdal_version().decode())
+          print(GEOSGeometry('POINT(77.2 28.6)', srid=4326).wkt)
+          "
+
+      - name: Container runs as a non-root user
+        run: |
+          test "$(docker run --rm --entrypoint id foodonline:ci -u)" != "0"
+
   deploy:
-    needs: test
+    needs: [test, docker-build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
