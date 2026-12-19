@@ -1,207 +1,213 @@
 # foodonline_main/settings_render.py
-# Production settings for Render deployment — Brevo email only, no Gmail.
+# Production settings for Render (free web service) behind Render's proxy.
+#
+# External services:
+#   Database : Neon PostgreSQL + PostGIS   (DATABASE_URL, or DB_* variables)
+#   Media    : Cloudflare R2 (S3 API)      (R2_* variables)
+#   Static   : WhiteNoise
+#   Email    : Brevo HTTPS API             (BREVO_API_KEY)
 
-from .settings import *
 import os
+from urllib.parse import parse_qsl, unquote, urlparse
 
-# ── Timezone ──────────────────────────────────────────────────────────────────
+from django.core.exceptions import ImproperlyConfigured
+
+from .settings import *  # noqa: F401,F403
+from .settings import BASE_DIR, INSTALLED_APPS, MIDDLEWARE  # noqa: F401
+
+
+def _env(name, default=''):
+    return os.environ.get(name, default)
+
+
+def _env_list(name, default):
+    return [item.strip() for item in _env(name, default).split(',') if item.strip()]
+
+
+# ── Core ──────────────────────────────────────────────────────────────────────
 TIME_ZONE = 'Asia/Kolkata'
 USE_TZ = True
 
-# ── Security ──────────────────────────────────────────────────────────────────
-SECRET_KEY = os.environ.get('SECRET_KEY')
+SECRET_KEY = _env('SECRET_KEY')
+if not SECRET_KEY:
+    raise ImproperlyConfigured('SECRET_KEY must be set.')
 DEBUG = False
 
-ALLOWED_HOSTS = [
-    'foodonline-qezz.onrender.com',
-    '.onrender.com',
-    'localhost',
-    '127.0.0.1',
-]
+# ── Domain ────────────────────────────────────────────────────────────────────
+CANONICAL_HOST = _env('CANONICAL_HOST', 'foodonline.online')
 
-# ── Proxy headers (Render sits behind a load balancer) ───────────────────────
-USE_X_FORWARDED_HOST = True
-USE_X_FORWARDED_PORT = True
+ALLOWED_HOSTS = _env_list(
+    'ALLOWED_HOSTS',
+    f'{CANONICAL_HOST},www.{CANONICAL_HOST},.onrender.com',
+)
+CSRF_TRUSTED_ORIGINS = _env_list(
+    'CSRF_TRUSTED_ORIGINS',
+    f'https://{CANONICAL_HOST},https://www.{CANONICAL_HOST}',
+)
 
-# ── GDAL / GEOS (Linux paths inside Docker) ───────────────────────────────────
+# ── HTTPS behind Render's proxy ───────────────────────────────────────────────
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_SSL_REDIRECT = True
+SECURE_REDIRECT_EXEMPT = [r'^health/$']
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups'
+SECURE_CONTENT_TYPE_NOSNIFF = True
+# HSTS stays off until HTTPS on the custom domain is confirmed; then set
+# HSTS_SECONDS=31536000 in Render.
+SECURE_HSTS_SECONDS = int(_env('HSTS_SECONDS', '0'))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
+
+# ── GDAL / GEOS (symlinks created in the Dockerfile) ──────────────────────────
 GDAL_LIBRARY_PATH = '/usr/lib/libgdal.so'
 GEOS_LIBRARY_PATH = '/usr/lib/libgeos_c.so'
 
-# ── Database (Supabase session pooler) ────────────────────────────────────────
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.contrib.gis.db.backends.postgis',
-        'NAME': os.environ.get('DB_NAME'),
-        'USER': os.environ.get('DB_USER'),
-        'PASSWORD': os.environ.get('DB_PASSWORD'),
-        'HOST': os.environ.get('DB_HOST'),
-        'PORT': os.environ.get('DB_PORT', '5432'),
-        'CONN_MAX_AGE': 0,
-        'OPTIONS': {
-            'sslmode': 'require',
-            'keepalives': 1,
-            'keepalives_idle': 30,
-            'keepalives_interval': 10,
-            'keepalives_count': 5,
-        },
+
+# ── Database ──────────────────────────────────────────────────────────────────
+def _database_from_url(url):
+    parsed = urlparse(url)
+    options = {
+        'sslmode': 'require',
+        'keepalives': 1,
+        'keepalives_idle': 30,
+        'keepalives_interval': 10,
+        'keepalives_count': 5,
+        'connect_timeout': 15,
     }
-}
+    for key, value in parse_qsl(parsed.query):
+        if key in ('sslmode', 'channel_binding'):
+            options[key] = value
+    return {
+        'ENGINE': 'django.contrib.gis.db.backends.postgis',
+        'NAME': parsed.path.lstrip('/'),
+        'USER': unquote(parsed.username or ''),
+        'PASSWORD': unquote(parsed.password or ''),
+        'HOST': parsed.hostname or '',
+        'PORT': str(parsed.port or 5432),
+        'CONN_MAX_AGE': 0,
+        # Safe with Neon's pooled (pgbouncer) endpoint.
+        'DISABLE_SERVER_SIDE_CURSORS': True,
+        'OPTIONS': options,
+    }
 
-# ── Cloudinary apps (must be before staticfiles) ──────────────────────────────
-_cloudinary_apps = ['cloudinary_storage', 'cloudinary']
-for _app in reversed(_cloudinary_apps):
-    if _app not in INSTALLED_APPS:
-        _idx = INSTALLED_APPS.index('django.contrib.staticfiles')
-        INSTALLED_APPS.insert(_idx, _app)
 
-# ── WhiteNoise middleware ──────────────────────────────────────────────────────
+if _env('DATABASE_URL'):
+    DATABASES = {'default': _database_from_url(_env('DATABASE_URL'))}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.contrib.gis.db.backends.postgis',
+            'NAME': _env('DB_NAME'),
+            'USER': _env('DB_USER'),
+            'PASSWORD': _env('DB_PASSWORD'),
+            'HOST': _env('DB_HOST'),
+            'PORT': _env('DB_PORT', '5432'),
+            'CONN_MAX_AGE': 0,
+            'DISABLE_SERVER_SIDE_CURSORS': True,
+            'OPTIONS': {
+                'sslmode': 'require',
+                'keepalives': 1,
+                'keepalives_idle': 30,
+                'keepalives_interval': 10,
+                'keepalives_count': 5,
+                'connect_timeout': 15,
+            },
+        }
+    }
+
+# ── Static files (WhiteNoise) ─────────────────────────────────────────────────
 _whitenoise = 'whitenoise.middleware.WhiteNoiseMiddleware'
 if _whitenoise not in MIDDLEWARE:
     MIDDLEWARE.insert(1, _whitenoise)
 
-# ── Static files ──────────────────────────────────────────────────────────────
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [os.path.join(BASE_DIR, 'foodonline_main', 'static')]
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedStaticFilesStorage'
 
-# ── Media (Cloudinary) ────────────────────────────────────────────────────────
-CLOUDINARY_STORAGE = {
-    'CLOUD_NAME': os.environ.get('CLOUDINARY_CLOUD_NAME'),
-    'API_KEY':    os.environ.get('CLOUDINARY_API_KEY'),
-    'API_SECRET': os.environ.get('CLOUDINARY_API_SECRET'),
+# ── Media (Cloudflare R2) ─────────────────────────────────────────────────────
+# The bucket stays private. Every media URL is a short-lived signed URL, so
+# vendor licence images are never reachable anonymously.
+R2_ACCOUNT_ID = _env('R2_ACCOUNT_ID')
+R2_ACCESS_KEY_ID = _env('R2_ACCESS_KEY_ID')
+R2_SECRET_ACCESS_KEY = _env('R2_SECRET_ACCESS_KEY')
+R2_BUCKET_NAME = _env('R2_BUCKET_NAME', 'foodonline-media')
+
+_missing_r2 = [
+    name for name, value in (
+        ('R2_ACCOUNT_ID', R2_ACCOUNT_ID),
+        ('R2_ACCESS_KEY_ID', R2_ACCESS_KEY_ID),
+        ('R2_SECRET_ACCESS_KEY', R2_SECRET_ACCESS_KEY),
+    ) if not value
+]
+if _missing_r2:
+    # Never fall back to the container disk: it is wiped on every restart.
+    raise ImproperlyConfigured(
+        'Cloudflare R2 is not configured: ' + ', '.join(_missing_r2)
+    )
+
+STORAGES = {
+    'default': {
+        'BACKEND': 'storages.backends.s3.S3Storage',
+        'OPTIONS': {
+            'access_key': R2_ACCESS_KEY_ID,
+            'secret_key': R2_SECRET_ACCESS_KEY,
+            'bucket_name': R2_BUCKET_NAME,
+            'endpoint_url': f'https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com',
+            'region_name': 'auto',
+            'signature_version': 's3v4',
+            'querystring_auth': True,
+            'querystring_expire': 3600,
+            'file_overwrite': False,
+            'default_acl': None,
+        },
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage',
+    },
 }
-DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
 
-EMAIL_BACKEND       = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST          = 'smtp-relay.brevo.com'
-EMAIL_PORT          = 2525
-EMAIL_USE_TLS       = True
-EMAIL_USE_SSL       = False
-EMAIL_HOST_USER     = os.environ.get('BREVO_SMTP_LOGIN')
-EMAIL_HOST_PASSWORD = os.environ.get('BREVO_SMTP_KEY')
-EMAIL_TIMEOUT       = 30
-DEFAULT_FROM_EMAIL  = os.environ.get('DEFAULT_FROM_EMAIL', 'UrbanEats <django.urbaneats@gmail.com>')
+# ── Email (HTTPS API; Render Free blocks SMTP) ────────────────────────────────
+EMAIL_BACKEND = 'foodonline_main.email_backend.BrevoAPIEmailBackend'
+BREVO_API_KEY = _env('BREVO_API_KEY')
+DEFAULT_FROM_EMAIL = _env('DEFAULT_FROM_EMAIL', 'FoodOnline <noreply@foodonline.online>')
 
-
-
-# chatbot keys
-OPENROUTER_API_KEY = config('OPENROUTER_API_KEY', default='')
-
-# ── Payments (unchanged) ──────────────────────────────────────────────────────
-PAYPAL_CLIENT_ID  = os.environ.get('PAYPAL_CLIENT_ID')
-PAYPAL_SECRET     = os.environ.get('PAYPAL_SECRET')
-PAYPAL_MODE       = 'sandbox'
-RAZORPAY_KEY_ID     = os.environ.get('RAZORPAY_KEY_ID')
-RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET')
-
-# ── CSRF ──────────────────────────────────────────────────────────────────────
-CSRF_TRUSTED_ORIGINS = [
-    'https://foodonline-qezz.onrender.com',
-    'https://*.onrender.com',
-]
-
-# ── Security headers ──────────────────────────────────────────────────────────
-SECURE_PROXY_SSL_HEADER           = ('HTTP_X_FORWARDED_PROTO', 'https')
-SECURE_SSL_REDIRECT               = False
-SESSION_COOKIE_SECURE             = True
-CSRF_COOKIE_SECURE                = True
-CSRF_COOKIE_SAMESITE = 'Lax'
-SESSION_COOKIE_SAMESITE = 'Lax'
-SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups'
-
-# ── Phase 10: Admin email alerts (production) ────────────────────────────────
-ADMINS = [
-    ('FoodOnline Admin', os.environ.get('ADMIN_EMAIL', '')),
-]
-MANAGERS = ADMINS
-
-# ── Phase 10: Rate limits (production — slightly tighter) ────────────────────
+# ── AI assistant ──────────────────────────────────────────────────────────────
+OPENROUTER_API_KEY = _env('OPENROUTER_API_KEY')
+GROQ_API_KEY = _env('GROQ_API_KEY')
 AI_RATE_LIMITS = {
     'user_per_minute': 10,
-    'user_per_day':    200,
-    'guest_per_day':   20,
+    'user_per_day': 200,
+    'guest_per_day': 20,
 }
 
-# ── Phase 10: Logging (production — file + console + email on ERROR) ─────────
-LOGS_DIR = os.path.join(BASE_DIR, 'logs')
-os.makedirs(LOGS_DIR, exist_ok=True)
+# ── Payments (sandbox / test credentials only) ────────────────────────────────
+PAYPAL_CLIENT_ID = _env('PAYPAL_CLIENT_ID')
+PAYPAL_SECRET = _env('PAYPAL_SECRET')
+PAYPAL_MODE = _env('PAYPAL_MODE', 'sandbox')
+RAZORPAY_KEY_ID = _env('RAZORPAY_KEY_ID')
+RAZORPAY_KEY_SECRET = _env('RAZORPAY_KEY_SECRET')
+# PayPal cannot charge INR here, so totals are converted to USD at this rate.
+INR_PER_USD = float(_env('INR_PER_USD', '88'))
+
+# ── Logging (stdout only; the filesystem is ephemeral) ────────────────────────
+ADMIN_EMAIL = _env('ADMIN_EMAIL')
+ADMINS = [('FoodOnline Admin', ADMIN_EMAIL)] if ADMIN_EMAIL else []
+MANAGERS = ADMINS
 
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
     'formatters': {
-        'verbose': {
-            'format': '[{levelname}] {asctime} {name} {process:d} {thread:d} — {message}',
-            'style': '{',
-        },
-        'simple': {
-            'format': '[{levelname}] {asctime} {name} — {message}',
-            'style': '{',
-        },
-    },
-    'filters': {
-        'require_debug_false': {
-            '()': 'django.utils.log.RequireDebugFalse',
-        },
+        'simple': {'format': '[{levelname}] {asctime} {name} — {message}', 'style': '{'},
     },
     'handlers': {
-        # Render log dashboard
-        'console': {
-            'class':     'logging.StreamHandler',
-            'formatter': 'simple',
-        },
-        # Rotating file — 5 MB max, keep 5 backups
-        'ai_file': {
-            'class':       'logging.handlers.RotatingFileHandler',
-            'filename':    os.path.join(LOGS_DIR, 'ai_assistant.log'),
-            'maxBytes':    5 * 1024 * 1024,
-            'backupCount': 5,
-            'formatter':   'verbose',
-            'encoding':    'utf-8',
-        },
-        'django_file': {
-            'class':       'logging.handlers.RotatingFileHandler',
-            'filename':    os.path.join(LOGS_DIR, 'django.log'),
-            'maxBytes':    5 * 1024 * 1024,
-            'backupCount': 3,
-            'formatter':   'verbose',
-            'encoding':    'utf-8',
-        },
-        # Email ADMINS on ERROR and above (uses your Brevo SMTP)
-        'mail_admins': {
-            'class':       'django.utils.log.AdminEmailHandler',
-            'filters':     ['require_debug_false'],
-            'formatter':   'verbose',
-            'level':       'ERROR',
-            'include_html': True,
-        },
+        'console': {'class': 'logging.StreamHandler', 'formatter': 'simple'},
     },
     'loggers': {
-        'ai_assistant': {
-            'handlers':  ['console', 'ai_file', 'mail_admins'],
-            'level':     'DEBUG',
-            'propagate': False,
-        },
-        'django': {
-            'handlers':  ['console', 'django_file'],
-            'level':     'WARNING',
-            'propagate': True,
-        },
-        'django.request': {
-            'handlers':  ['mail_admins', 'django_file'],
-            'level':     'ERROR',
-            'propagate': False,
-        },
-        'django.core.mail': {
-            'handlers':  ['console'],
-            'level':     'DEBUG',
-            'propagate': True,
-        },
-        'accounts.utils': {
-            'handlers':  ['console', 'django_file'],
-            'level':     'DEBUG',
-            'propagate': True,
-        },
+        'ai_assistant': {'handlers': ['console'], 'level': 'INFO', 'propagate': False},
+        'accounts.utils': {'handlers': ['console'], 'level': 'INFO', 'propagate': False},
+        'django': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False},
     },
 }

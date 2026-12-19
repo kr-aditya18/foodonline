@@ -1,15 +1,14 @@
 """
-Build-only settings for Docker collectstatic step.
-Bypasses Cloudinary (dummy creds) and uses local file storage.
-NOT used at runtime — only during docker build.
+Settings used only for `collectstatic` while building the Docker image.
+
+No secrets exist at build time, so harmless placeholders are provided here.
+These values are never used at runtime (the container runs settings_render).
 """
+import os
 
-from .settings_render import *
+os.environ.setdefault('SECRET_KEY', 'build-only-not-a-secret')
+os.environ.setdefault('R2_ACCOUNT_ID', 'build')
+os.environ.setdefault('R2_ACCESS_KEY_ID', 'build')
+os.environ.setdefault('R2_SECRET_ACCESS_KEY', 'build')
 
-# Override Cloudinary storage with local filesystem for build step
-DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedStaticFilesStorage'
-
-# Remove cloudinary apps to avoid any cloudinary calls during build
-INSTALLED_APPS = [app for app in INSTALLED_APPS
-                  if app not in ('cloudinary_storage', 'cloudinary')]
+from .settings_render import *  # noqa: E402,F401,F403
