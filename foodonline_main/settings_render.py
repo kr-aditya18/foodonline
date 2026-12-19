@@ -180,6 +180,8 @@ EMAIL_BACKEND = 'foodonline_main.email_backend.BrevoAPIEmailBackend'
 BREVO_API_KEY = _env('BREVO_API_KEY')
 DEFAULT_FROM_EMAIL = _env('DEFAULT_FROM_EMAIL', 'FoodOnline <noreply@foodonline.online>')
 
+SITE_URL = f'https://{CANONICAL_HOST}'
+
 # ── AI assistant ──────────────────────────────────────────────────────────────
 OPENROUTER_API_KEY = _env('OPENROUTER_API_KEY')
 GROQ_API_KEY = _env('GROQ_API_KEY')

@@ -7,7 +7,7 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    branch: main
+    branch: render-deploy
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health/
     # GitHub Actions triggers deploys through the deploy hook after tests pass.

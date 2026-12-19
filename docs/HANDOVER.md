@@ -2,7 +2,7 @@
 
 **Single source of truth for any agent picking this up.** Read Part A (status) first, then Part B (the original spec). Update Part A after every working session. Never put secrets in this file.
 
-**Repo:** https://github.com/kr-aditya18/foodonline (branch `main`)
+**Repo:** https://github.com/kr-aditya18/foodonline (Render deploys from branch `render-deploy`; `main` is kept free for a later AWS deployment)
 **Required public URL:** https://foodonline.online
 **Budget:** ₹0, free tiers only
 **Last updated:** 2026-12-19
@@ -13,7 +13,7 @@
 
 ## A.1 Where we are (one paragraph)
 
-Code changes are finished and pushed to `main`. CI is green (3 GitHub Actions jobs, 21 tests against a real PostGIS database, dependency scan clean, Docker image builds in CI). **Nothing is deployed yet.** The remaining work is all account/dashboard setup that needs the user: Neon, Cloudflare R2, Brevo, Render, DNS, UptimeRobot. Then a smoke test on the live domain.
+Code changes are finished and pushed to `main`; the Render deployment is wired to its own branch `render-deploy` so `main` can be used for AWS later without touching the live Render link. CI is green (3 GitHub Actions jobs, 21 tests against a real PostGIS database, dependency scan clean, Docker image builds in CI). **Nothing is deployed yet.** The remaining work is all account/dashboard setup that needs the user: Neon, Cloudflare R2, Brevo, Render, DNS, UptimeRobot. Then a smoke test on the live domain.
 
 ## A.2 Status legend
 
@@ -46,7 +46,7 @@ Code changes are finished and pushed to `main`. CI is green (3 GitHub Actions jo
 | 7 | New Django SECRET_KEY generated | [ ] | Generate and put in Render env |
 | 8 | Test suite | [x] | 21 tests pass locally and on GitHub with PostGIS |
 | 9 | GitHub Actions CI | [x] | All jobs pass on latest commit |
-| 9 | Deploy job + `RENDER_DEPLOY_HOOK` secret | [ ] | Deploy job skips itself until the secret exists |
+| 9 | Deploy job + `RENDER_DEPLOY_HOOK` secret | [ ] | Deploy job runs only on pushes to `render-deploy` and skips itself until the secret exists |
 | 10 | Render service created | [ ] | **User action** (A.6 step 4); Auto-Deploy must be OFF |
 | 10 | First deployment + health check | [ ] | Needs approval |
 | 11 | Custom domain + DNS + TLS | [ ] | Use exact records Render shows; don't touch MX/SPF/DKIM |
