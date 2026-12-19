@@ -125,6 +125,8 @@ DEFAULT_FROM_EMAIL = 'UrbanEats <django.urbaneats@gmail.com>'
 PAYPAL_CLIENT_ID = config('PAYPAL_CLIENT_ID', default='')
 PAYPAL_SECRET    = config('PAYPAL_SECRET', default='')
 PAYPAL_MODE      = 'sandbox'
+# PayPal charges in USD; INR totals are converted at this rate.
+INR_PER_USD      = float(os.environ.get('INR_PER_USD', '88'))
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin-allow-popups"
 
 RAZORPAY_KEY_ID     = config('RAZORPAY_KEY_ID', default='')

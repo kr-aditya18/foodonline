@@ -1,33 +1,25 @@
 #!/bin/bash
-set -e
+# Container entrypoint for Render. Any failure stops the start (no hidden errors).
+set -euo pipefail
 
-echo "==> Running migrations..."
+echo "==> Applying database migrations"
 python manage.py migrate --noinput
 
-echo "==> Creating superuser if not exists..."
-python manage.py shell << 'EOF'
-import os
-from accounts.models import User
-email = os.environ.get('DJANGO_SUPERUSER_EMAIL')
-password = os.environ.get('DJANGO_SUPERUSER_PASSWORD')
-if email and not User.objects.filter(email=email).exists():
-    u = User.objects.create_superuser(
-        first_name=os.environ.get('DJANGO_SUPERUSER_FIRST_NAME', ''),
-        last_name=os.environ.get('DJANGO_SUPERUSER_LAST_NAME', ''),
-        username=os.environ.get('DJANGO_SUPERUSER_USERNAME', ''),
-        email=email,
-        password=password
-    )
-    u.is_active = True
-    u.save()
-    print("Superuser created")
-else:
-    print("Superuser already exists")
-EOF
+# One-time admin creation (Render Free has no shell). Set BOOTSTRAP_ADMIN=true
+# for the first deploy only, then set it back to false.
+if [ "${BOOTSTRAP_ADMIN:-false}" = "true" ]; then
+    echo "==> Bootstrapping admin account"
+    python manage.py bootstrap_admin
+fi
 
-echo "==> Starting Gunicorn..."
+echo "==> Starting Gunicorn on port ${PORT:-8000}"
 exec gunicorn foodonline_main.wsgi:application \
-    --bind 0.0.0.0:${PORT:-8000} \
-    --workers 2 \
-    --timeout 300 \
+    --bind "0.0.0.0:${PORT:-8000}" \
+    --worker-class gthread \
+    --workers "${WEB_CONCURRENCY:-1}" \
+    --threads 4 \
+    --timeout 120 \
+    --graceful-timeout 30 \
+    --access-logfile - \
+    --error-logfile - \
     --log-level info

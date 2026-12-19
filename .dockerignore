@@ -1,0 +1,13 @@
+.git
+.github
+.env
+.env.*
+!.env-sample
+venv
+env
+__pycache__
+*.pyc
+staticfiles
+media
+logs
+*.md

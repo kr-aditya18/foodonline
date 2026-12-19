@@ -48,7 +48,6 @@ CSRF_TRUSTED_ORIGINS = _env_list(
 # ── HTTPS behind Render's proxy ───────────────────────────────────────────────
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SECURE_SSL_REDIRECT = True
-SECURE_REDIRECT_EXEMPT = [r'^health/$']
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_SAMESITE = 'Lax'
@@ -61,8 +60,11 @@ SECURE_HSTS_SECONDS = int(_env('HSTS_SECONDS', '0'))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
 
 # ── GDAL / GEOS (symlinks created in the Dockerfile) ──────────────────────────
-GDAL_LIBRARY_PATH = '/usr/lib/libgdal.so'
-GEOS_LIBRARY_PATH = '/usr/lib/libgeos_c.so'
+# Only forced when the symlinks exist; otherwise Django auto-detects the libraries.
+if os.path.exists('/usr/lib/libgdal.so'):
+    GDAL_LIBRARY_PATH = '/usr/lib/libgdal.so'
+if os.path.exists('/usr/lib/libgeos_c.so'):
+    GEOS_LIBRARY_PATH = '/usr/lib/libgeos_c.so'
 
 
 # ── Database ──────────────────────────────────────────────────────────────────
@@ -116,6 +118,11 @@ else:
             },
         }
     }
+
+# Health check answers first, before host validation and HTTPS redirects.
+_health = 'foodonline_main.middleware.HealthCheckMiddleware'
+if _health not in MIDDLEWARE:
+    MIDDLEWARE.insert(0, _health)
 
 # ── Static files (WhiteNoise) ─────────────────────────────────────────────────
 _whitenoise = 'whitenoise.middleware.WhiteNoiseMiddleware'
