@@ -128,6 +128,8 @@ Secrets go only into Render env vars or GitHub Actions Secrets (`RENDER_DEPLOY_H
 |---|---|
 | (earlier chat) | Repo audit, all code changes, CI green, pushed to `main`. Chat hit its limit. |
 | 2026-12-19 | Created this handover/tracker file. GitHub linked, repo cloned, env var list verified from code, `.env-sample` refreshed (was stale: Cloudinary and Brevo SMTP). Committed as docs/HANDOVER.md. |
+| 2026-12-19 (new chat) | Re-audited from 25e09ae. Found and fixed: render.yaml and CI deploy job pointed at `main` (now `render-deploy`); workflow read secret `RENDER_DEPLOY_HOOK_URL` but setup guide said `RENDER_DEPLOY_HOOK` (workflow now uses `RENDER_DEPLOY_HOOK`); OpenRouter referer fell back to an onrender.com URL (now `SITE_URL`). `cloudinary` stays in requirements.txt because old migrations import it. |
+| 2026-12-19 (push) | Pushed branch `render-deploy` (0874056). CI green: tests and Docker build pass; deploy job skipped (no `RENDER_DEPLOY_HOOK` secret yet). Next: user finishes Neon, R2, Brevo, then Render Blueprint on branch `render-deploy`. |
 
 ---
 
