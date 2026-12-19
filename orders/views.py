@@ -13,7 +13,9 @@ import hmac
 import hashlib
 import json
 from django.conf import settings
-from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+from django.db import transaction
+import logging
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMessage
 from django.template.loader import render_to_string
@@ -177,223 +179,40 @@ def place_order(request):
 
 
 # ─────────────────────────────────────────────
-# PayPal — create order
+# Shared helpers for payment flows
 # ─────────────────────────────────────────────
 
-@csrf_exempt
-def create_order(request):
+logger = logging.getLogger('orders')
+
+
+def _current_order(request):
+    """The logged-in user's pending order from the session, or None."""
+    order_number = request.session.get('order_number')
+    if not order_number:
+        return None
+    return Order.objects.filter(
+        order_number=order_number, user=request.user, is_ordered=False
+    ).first()
+
+
+def _usd_amount(order):
+    """Order total (INR) converted to a USD string for PayPal."""
+    usd = (Decimal(str(order.total)) / Decimal(str(settings.INR_PER_USD)))
+    usd = usd.quantize(Decimal('0.01'))
+    return str(max(usd, Decimal('0.01')))
+
+
+def _safe_send(mail_subject, mail_template, context):
+    """Email failures must never undo a payment that already succeeded."""
     try:
-        order_number = request.session.get('order_number')
-        if not order_number:
-            return JsonResponse({"error": "No order found in session"}, status=400)
-
-        order        = Order.objects.get(order_number=order_number, user=request.user)
-        access_token = get_paypal_access_token()
-        base_url     = get_paypal_base_url()
-
-        order_res = requests.post(
-            f"{base_url}/v2/checkout/orders",
-            headers={
-                "Authorization": f"Bearer {access_token}",
-                "Content-Type":  "application/json",
-            },
-            json={
-                "intent": "CAPTURE",
-                "purchase_units": [{
-                    "amount": {
-                        "currency_code": "USD",
-                        "value": str(round(order.total, 2))
-                    }
-                }]
-            }
-        )
-
-        order_data = order_res.json()
-        if 'id' not in order_data:
-            return JsonResponse(
-                {"error": "Failed to create PayPal order", "details": order_data},
-                status=500
-            )
-        return JsonResponse({"id": order_data['id']})
-
-    except Order.DoesNotExist:
-        return JsonResponse({"error": "Order not found"}, status=404)
-    except Exception as e:
-        import traceback
-        print("PAYPAL CREATE ERROR:", traceback.format_exc())
-        return JsonResponse({"error": str(e)}, status=500)
+        send_notification(mail_subject, mail_template, context)
+    except Exception:
+        logger.exception('Order email failed: %s', mail_subject)
 
 
-# ─────────────────────────────────────────────
-# PayPal — capture order
-# ─────────────────────────────────────────────
-
-@csrf_exempt
-def capture_order(request, order_id):
-    try:
-        access_token = get_paypal_access_token()
-        base_url     = get_paypal_base_url()
-
-        capture_res = requests.post(
-            f"{base_url}/v2/checkout/orders/{order_id}/capture",
-            headers={
-                "Authorization": f"Bearer {access_token}",
-                "Content-Type":  "application/json",
-            }
-        )
-        capture_data = capture_res.json()
-
-        if capture_data.get('status') == 'COMPLETED':
-            order_number = request.session.get('order_number')
-            order        = Order.objects.get(order_number=order_number, user=request.user)
-            transaction  = capture_data['purchase_units'][0]['payments']['captures'][0]
-
-            payment = Payment.objects.create(
-                user=request.user,
-                transaction_id=transaction['id'],
-                payment_method='PayPal',
-                amount=transaction['amount']['value'],
-                status=transaction['status'],
-            )
-
-            order.payment    = payment
-            order.is_ordered = True
-            order.status     = 'Accepted'
-            order.save()
-
-            cart_items   = Cart.objects.filter(user=request.user)
-            vendors_seen = set()
-
-            for item in cart_items:
-                ordered_food          = OrderedFood()
-                ordered_food.order    = order
-                ordered_food.payment  = payment
-                ordered_food.user     = request.user
-                ordered_food.fooditem = item.fooditems
-                ordered_food.quantity = item.quantity
-                ordered_food.price    = item.fooditems.price
-                ordered_food.amount   = item.fooditems.price * item.quantity
-                ordered_food.save()
-                vendors_seen.add(item.fooditems.vendor)
-
-            # ── Lesson 203: Assign vendors to this order ──
-            order.vendors.set(vendors_seen)
-
-            # Email to customer
-            ordered_food_to_customer = OrderedFood.objects.filter(order=order)
-            send_notification(
-                'Your Order Has Been Placed',
-                'orders/emails/order_confirmation.html',
-                {
-                    'user':         request.user,
-                    'order':        order,
-                    'payment':      payment,
-                    'ordered_food': ordered_food_to_customer,
-                    'to_email':     order.email,
-                }
-            )
-
-            # Email to each vendor
-            for vendor in vendors_seen:
-                vendor_food = OrderedFood.objects.filter(order=order, fooditem__vendor=vendor)
-                send_notification(
-                    'You Have Received a New Order',
-                    'orders/emails/order_received_vendor.html',
-                    {
-                        'order':        order,
-                        'payment':      payment,
-                        'ordered_food': vendor_food,
-                        'vendor':       vendor,
-                        'to_email':     vendor.user.email,
-                    }
-                )
-
-            cart_items.delete()
-            del request.session['order_number']
-
-            capture_data['order_number'] = order.order_number
-            capture_data['payment_id']   = payment.transaction_id
-
-        return JsonResponse(capture_data)
-
-    except Exception as e:
-        import traceback
-        print("PAYPAL CAPTURE ERROR:", traceback.format_exc())
-        return JsonResponse({"error": str(e)}, status=500)
-
-
-# ─────────────────────────────────────────────
-# Razorpay — create order
-# ─────────────────────────────────────────────
-
-@csrf_exempt
-def razorpay_create_order(request):
-    try:
-        order_number = request.session.get('order_number')
-        if not order_number:
-            return JsonResponse({"error": "No order found in session"}, status=400)
-
-        order  = Order.objects.get(order_number=order_number, user=request.user)
-        client = get_razorpay_client()
-        amount_paise = int(order.total * 100)
-
-        rzp_order = client.order.create({
-            "amount":          amount_paise,
-            "currency":        "INR",
-            "receipt":         order.order_number,
-            "payment_capture": 1,
-        })
-
-        return JsonResponse({
-            "razorpay_key":      settings.RAZORPAY_KEY_ID,
-            "razorpay_order_id": rzp_order['id'],
-            "amount":            amount_paise,
-            "currency":          "INR",
-        })
-
-    except Order.DoesNotExist:
-        return JsonResponse({"error": "Order not found"}, status=404)
-    except Exception as e:
-        import traceback
-        print("RAZORPAY CREATE ERROR:", traceback.format_exc())
-        return JsonResponse({"error": str(e)}, status=500)
-
-
-# ─────────────────────────────────────────────
-# Razorpay — capture / verify payment
-# ─────────────────────────────────────────────
-
-@csrf_exempt
-def razorpay_capture_order(request):
-    try:
-        data = json.loads(request.body)
-
-        razorpay_payment_id = data.get('razorpay_payment_id', '')
-        razorpay_order_id   = data.get('razorpay_order_id', '')
-        razorpay_signature  = data.get('razorpay_signature', '')
-
-        key_secret = settings.RAZORPAY_KEY_SECRET.encode('utf-8')
-        message    = f"{razorpay_order_id}|{razorpay_payment_id}".encode('utf-8')
-        generated  = hmac.new(key_secret, message, hashlib.sha256).hexdigest()
-
-        if generated != razorpay_signature:
-            return JsonResponse({"error": "Invalid payment signature."}, status=400)
-
-        order_number = request.session.get('order_number')
-        order        = Order.objects.get(order_number=order_number, user=request.user)
-
-        client      = get_razorpay_client()
-        rzp_payment = client.payment.fetch(razorpay_payment_id)
-        amount_inr  = rzp_payment['amount'] / 100
-
-        payment = Payment.objects.create(
-            user=request.user,
-            transaction_id=razorpay_payment_id,
-            payment_method='RazorPay',
-            amount=amount_inr,
-            status='COMPLETED',
-        )
-
+def _finalize_order(request, order, payment):
+    """Mark the order paid, create line items, notify customer and vendors."""
+    with transaction.atomic():
         order.payment    = payment
         order.is_ordered = True
         order.status     = 'Accepted'
@@ -414,52 +233,248 @@ def razorpay_capture_order(request):
             ordered_food.save()
             vendors_seen.add(item.fooditems.vendor)
 
-        # ── Lesson 203: Assign vendors to this order ──
         order.vendors.set(vendors_seen)
+        cart_items.delete()
 
-        # Email to customer
-        ordered_food_to_customer = OrderedFood.objects.filter(order=order)
-        send_notification(
-            'Your Order Has Been Placed',
-            'orders/emails/order_confirmation.html',
+    request.session.pop('order_number', None)
+
+    ordered_food_to_customer = OrderedFood.objects.filter(order=order)
+    _safe_send(
+        'Your Order Has Been Placed',
+        'orders/emails/order_confirmation.html',
+        {
+            'user':         request.user,
+            'order':        order,
+            'payment':      payment,
+            'ordered_food': ordered_food_to_customer,
+            'to_email':     order.email,
+        }
+    )
+    for vendor in vendors_seen:
+        vendor_food = OrderedFood.objects.filter(order=order, fooditem__vendor=vendor)
+        _safe_send(
+            'You Have Received a New Order',
+            'orders/emails/order_received_vendor.html',
             {
-                'user':         request.user,
                 'order':        order,
                 'payment':      payment,
-                'ordered_food': ordered_food_to_customer,
-                'to_email':     order.email,
+                'ordered_food': vendor_food,
+                'vendor':       vendor,
+                'to_email':     vendor.user.email,
             }
         )
 
-        # Email to each vendor
-        for vendor in vendors_seen:
-            vendor_food = OrderedFood.objects.filter(order=order, fooditem__vendor=vendor)
-            send_notification(
-                'You Have Received a New Order',
-                'orders/emails/order_received_vendor.html',
-                {
-                    'order':        order,
-                    'payment':      payment,
-                    'ordered_food': vendor_food,
-                    'vendor':       vendor,
-                    'to_email':     vendor.user.email,
-                }
-            )
 
-        cart_items.delete()
-        del request.session['order_number']
+# ─────────────────────────────────────────────
+# PayPal — create order
+# ─────────────────────────────────────────────
+
+@login_required(login_url='login')
+@require_POST
+def create_order(request):
+    try:
+        order = _current_order(request)
+        if order is None:
+            return JsonResponse({"error": "No order found"}, status=400)
+
+        access_token = get_paypal_access_token()
+        base_url     = get_paypal_base_url()
+
+        order_res = requests.post(
+            f"{base_url}/v2/checkout/orders",
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type":  "application/json",
+            },
+            json={
+                "intent": "CAPTURE",
+                "purchase_units": [{
+                    "reference_id": order.order_number,
+                    "amount": {
+                        "currency_code": "USD",
+                        "value": _usd_amount(order),
+                    }
+                }]
+            },
+            timeout=30,
+        )
+
+        order_data = order_res.json()
+        if 'id' not in order_data:
+            logger.error('PayPal create failed: %s', order_res.status_code)
+            return JsonResponse({"error": "Failed to create PayPal order"}, status=502)
+
+        # Remember which PayPal order belongs to this checkout.
+        request.session['paypal_order_id'] = order_data['id']
+        return JsonResponse({"id": order_data['id']})
+
+    except Exception:
+        logger.exception('PayPal create error')
+        return JsonResponse({"error": "Payment could not be started"}, status=500)
+
+
+# ─────────────────────────────────────────────
+# PayPal — capture order
+# ─────────────────────────────────────────────
+
+@login_required(login_url='login')
+@require_POST
+def capture_order(request, order_id):
+    try:
+        order = _current_order(request)
+        if order is None:
+            return JsonResponse({"error": "No order found"}, status=400)
+
+        # The PayPal order being captured must be the one created for this checkout.
+        if order_id != request.session.get('paypal_order_id'):
+            return JsonResponse({"error": "Payment does not match this order"}, status=400)
+
+        access_token = get_paypal_access_token()
+        base_url     = get_paypal_base_url()
+
+        capture_res = requests.post(
+            f"{base_url}/v2/checkout/orders/{order_id}/capture",
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type":  "application/json",
+            },
+            timeout=30,
+        )
+        capture_data = capture_res.json()
+
+        if capture_data.get('status') != 'COMPLETED':
+            return JsonResponse({"error": "Payment was not completed"}, status=400)
+
+        transaction_data = capture_data['purchase_units'][0]['payments']['captures'][0]
+        amount   = transaction_data['amount']
+
+        if amount.get('currency_code') != 'USD' or amount.get('value') != _usd_amount(order):
+            logger.error('PayPal amount mismatch for order %s', order.order_number)
+            return JsonResponse({"error": "Payment amount does not match the order"}, status=400)
+
+        with transaction.atomic():
+            locked = Order.objects.select_for_update().get(pk=order.pk)
+            if locked.is_ordered or Payment.objects.filter(transaction_id=transaction_data['id']).exists():
+                return JsonResponse({"error": "This payment was already processed"}, status=409)
+            payment = Payment.objects.create(
+                user=request.user,
+                transaction_id=transaction_data['id'],
+                payment_method='PayPal',
+                amount=amount['value'],
+                status=transaction_data['status'],
+            )
+            _finalize_order(request, locked, payment)
+
+        request.session.pop('paypal_order_id', None)
+        return JsonResponse({
+            "status":       "COMPLETED",
+            "order_number": order.order_number,
+            "payment_id":   payment.transaction_id,
+        })
+
+    except Exception:
+        logger.exception('PayPal capture error')
+        return JsonResponse({"error": "Payment could not be completed"}, status=500)
+
+
+# ─────────────────────────────────────────────
+# Razorpay — create order
+# ─────────────────────────────────────────────
+
+@login_required(login_url='login')
+@require_POST
+def razorpay_create_order(request):
+    try:
+        order = _current_order(request)
+        if order is None:
+            return JsonResponse({"error": "No order found"}, status=400)
+
+        client       = get_razorpay_client()
+        amount_paise = int(round(order.total * 100))
+
+        rzp_order = client.order.create({
+            "amount":          amount_paise,
+            "currency":        "INR",
+            "receipt":         order.order_number,
+            "payment_capture": 1,
+        })
+
+        return JsonResponse({
+            "razorpay_key":      settings.RAZORPAY_KEY_ID,
+            "razorpay_order_id": rzp_order['id'],
+            "amount":            amount_paise,
+            "currency":          "INR",
+        })
+
+    except Exception:
+        logger.exception('Razorpay create error')
+        return JsonResponse({"error": "Payment could not be started"}, status=500)
+
+
+# ─────────────────────────────────────────────
+# Razorpay — capture / verify payment
+# ─────────────────────────────────────────────
+
+@login_required(login_url='login')
+@require_POST
+def razorpay_capture_order(request):
+    try:
+        data = json.loads(request.body)
+
+        razorpay_payment_id = str(data.get('razorpay_payment_id', ''))
+        razorpay_order_id   = str(data.get('razorpay_order_id', ''))
+        razorpay_signature  = str(data.get('razorpay_signature', ''))
+
+        key_secret = settings.RAZORPAY_KEY_SECRET.encode('utf-8')
+        message    = f"{razorpay_order_id}|{razorpay_payment_id}".encode('utf-8')
+        generated  = hmac.new(key_secret, message, hashlib.sha256).hexdigest()
+
+        if not hmac.compare_digest(generated, razorpay_signature):
+            return JsonResponse({"error": "Invalid payment signature."}, status=400)
+
+        order = _current_order(request)
+        if order is None:
+            return JsonResponse({"error": "No order found"}, status=400)
+
+        client      = get_razorpay_client()
+        rzp_payment = client.payment.fetch(razorpay_payment_id)
+        rzp_order   = client.order.fetch(razorpay_order_id)
+
+        expected_paise = int(round(order.total * 100))
+        if (
+            rzp_order.get('receipt') != order.order_number
+            or rzp_payment.get('order_id') != razorpay_order_id
+            or rzp_payment.get('currency') != 'INR'
+            or rzp_payment.get('amount') != expected_paise
+            or rzp_payment.get('status') != 'captured'
+        ):
+            logger.error('Razorpay verification mismatch for order %s', order.order_number)
+            return JsonResponse({"error": "Payment does not match the order"}, status=400)
+
+        with transaction.atomic():
+            locked = Order.objects.select_for_update().get(pk=order.pk)
+            if locked.is_ordered or Payment.objects.filter(transaction_id=razorpay_payment_id).exists():
+                return JsonResponse({"error": "This payment was already processed"}, status=409)
+            payment = Payment.objects.create(
+                user=request.user,
+                transaction_id=razorpay_payment_id,
+                payment_method='RazorPay',
+                amount=expected_paise / 100,
+                status='COMPLETED',
+            )
+            _finalize_order(request, locked, payment)
 
         return JsonResponse({
             "order_number": order.order_number,
             "payment_id":   payment.transaction_id,
         })
 
-    except Order.DoesNotExist:
-        return JsonResponse({"error": "Order not found"}, status=404)
-    except Exception as e:
-        import traceback
-        print("RAZORPAY CAPTURE ERROR:", traceback.format_exc())
-        return JsonResponse({"error": str(e)}, status=500)
+    except (ValueError, KeyError):
+        return JsonResponse({"error": "Invalid request"}, status=400)
+    except Exception:
+        logger.exception('Razorpay capture error')
+        return JsonResponse({"error": "Payment could not be completed"}, status=500)
+
 
 
 # ─────────────────────────────────────────────
@@ -472,8 +487,8 @@ def order_complete(request):
     payment_id   = request.GET.get('payment_id')
 
     try:
-        order        = Order.objects.get(order_number=order_number, is_ordered=True)
-        payment      = Payment.objects.get(transaction_id=payment_id)
+        order        = Order.objects.get(order_number=order_number, is_ordered=True, user=request.user)
+        payment      = Payment.objects.get(transaction_id=payment_id, user=request.user)
         ordered_food = OrderedFood.objects.filter(order=order)
         subtotal     = sum(item.amount for item in ordered_food)
 
@@ -492,7 +507,6 @@ def order_complete(request):
 # Vendor — update order status (AJAX)
 # ─────────────────────────────────────────────
 
-@csrf_exempt
 @login_required(login_url='login')
 def update_order_status(request):
     if request.method != 'POST':
