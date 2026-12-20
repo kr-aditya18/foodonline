@@ -1,5 +1,4 @@
 import json
-import math
 from django.shortcuts import render, get_object_or_404, redirect
 from accounts.models import UserProfile
 from vendor.models import Vendor
@@ -9,19 +8,9 @@ from django.http import JsonResponse
 from .models import Cart
 from .context_processors import get_cart_counter, get_cart_amounts
 from django.contrib.auth.decorators import login_required
-from vendor.utils import is_open_now, get_vendor_hours_context
+from vendor.utils import is_open_now, get_vendor_hours_context, vendors_by_distance
 from orders.forms import OrderForm
 from marketplace.context_processors import get_cart_amounts
-
-
-# ─── HAVERSINE DISTANCE ─────────────────────────────────────────────────────
-def _haversine_km(lat1, lon1, lat2, lon2):
-    R = 6371.0
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlam = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
-    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
 # ─── VENDOR ROLE CHECK ──────────────────────────────────────────────────────
@@ -218,23 +207,7 @@ def search(request):
         except ValueError:
             radius_km = None
 
-        vendors_with_distance = []
-        for vendor in vendors:
-            profile = vendor.user_profile
-            try:
-                v_lat = float(profile.latitude)
-                v_lng = float(profile.longitude)
-                if not v_lat or not v_lng:
-                    continue
-            except (ValueError, TypeError, AttributeError):
-                continue
-            distance = _haversine_km(search_lat, search_lng, v_lat, v_lng)
-            if radius_km is None or distance <= radius_km:
-                vendor.distance_km = round(distance, 2)
-                vendors_with_distance.append((vendor, distance))
-
-        vendors_with_distance.sort(key=lambda x: x[1])
-        vendors = [v for v, d in vendors_with_distance]
+        vendors = vendors_by_distance(vendors, search_lat, search_lng, radius_km)
         if food_items:
             vendor_ids_in_range = {v.id for v in vendors}
             food_items = [f for f in food_items if f.vendor_id in vendor_ids_in_range]

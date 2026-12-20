@@ -12,6 +12,40 @@ from django.utils.http import urlsafe_base64_encode
 logger = logging.getLogger('accounts.utils')
 
 
+def get_client_ip(request):
+    """
+    Real client IP behind a known number of reverse proxies.
+    Each trusted proxy appends the address it saw, so the client is the Nth
+    entry from the RIGHT (TRUSTED_PROXY_COUNT, default 1). Anything a client
+    puts at the left of X-Forwarded-For is ignored, so it cannot be spoofed.
+    """
+    count = getattr(settings, 'TRUSTED_PROXY_COUNT', 1)
+    xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    parts = [p.strip() for p in xff.split(',') if p.strip()]
+    if count and len(parts) >= count:
+        return parts[-count]
+    return request.META.get('REMOTE_ADDR')
+
+
+def throttle_blocked(key, limit):
+    from django.core.cache import cache
+    return cache.get(key, 0) >= limit
+
+
+def throttle_hit(key, window_seconds):
+    from django.core.cache import cache
+    cache.add(key, 0, window_seconds)
+    try:
+        cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, window_seconds)
+
+
+def throttle_clear(key):
+    from django.core.cache import cache
+    cache.delete(key)
+
+
 def detectUser(user):
     if user.is_superuser:
         return '/admin/'
