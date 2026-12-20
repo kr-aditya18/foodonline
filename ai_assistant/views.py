@@ -226,6 +226,81 @@ def _get_or_create_session(user, role, session_key=''):
     )
 
 
+# ──────────────────────────────────────────────────────────────
+# SAFE REMOTE IMAGE FETCH (SSRF protection)
+# ──────────────────────────────────────────────────────────────
+
+MAX_REMOTE_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_REDIRECTS = 3
+
+
+def _is_real_image(data):
+    try:
+        from io import BytesIO
+        from PIL import Image
+        Image.open(BytesIO(data)).verify()
+        return True
+    except Exception:
+        return False
+
+
+def _host_is_public(hostname):
+    """True only if every address the host resolves to is a public IP."""
+    import ipaddress
+    import socket
+    try:
+        infos = socket.getaddrinfo(hostname, None)
+    except socket.gaierror:
+        return False
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if (ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+            return False
+    return bool(infos)
+
+
+def safe_fetch_image(url):
+    """
+    Download an image from a vendor-supplied URL safely.
+    https only, public IPs only (blocks localhost, private ranges and the
+    cloud metadata address), manual redirects re-checked, size capped,
+    bytes verified as a real image. Returns bytes or None.
+    """
+    import requests
+    from urllib.parse import urlparse, urljoin
+
+    current = url
+    for _ in range(MAX_REDIRECTS + 1):
+        parsed = urlparse(current)
+        if parsed.scheme != 'https' or not parsed.hostname:
+            return None
+        if not _host_is_public(parsed.hostname):
+            return None
+        try:
+            resp = requests.get(
+                current, timeout=10, stream=True, allow_redirects=False,
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+        except requests.RequestException:
+            return None
+        if resp.is_redirect or resp.status_code in (301, 302, 303, 307, 308):
+            current = urljoin(current, resp.headers.get('Location', ''))
+            resp.close()
+            continue
+        if resp.status_code != 200:
+            resp.close()
+            return None
+        data = b''
+        for chunk in resp.iter_content(65536):
+            data += chunk
+            if len(data) > MAX_REMOTE_IMAGE_BYTES:
+                resp.close()
+                return None
+        return data if _is_real_image(data) else None
+    return None
+
+
 def _save_image_to_food_item(food_item, image_url, slug):
     """
     Saves an image to a FoodItem regardless of whether it is:
@@ -248,7 +323,11 @@ def _save_image_to_food_item(food_item, image_url, slug):
 
             mime     = match.group(1)                        # e.g. image/jpeg
             raw_b64  = match.group(2).strip()
+            if len(raw_b64) > MAX_REMOTE_IMAGE_BYTES * 4 // 3 + 16:
+                return False
             img_data = base64.b64decode(raw_b64)
+            if not _is_real_image(img_data):
+                return False
 
             # Derive a sensible extension from the MIME type
             ext_map  = {'image/jpeg': 'jpg', 'image/png': 'png',
@@ -261,13 +340,9 @@ def _save_image_to_food_item(food_item, image_url, slug):
             return True
 
         # ── Remote URL (AI-generated via Pollinations / Foodish) ──────
-        import urllib.request
-        req = urllib.request.Request(
-            image_url,
-            headers={"User-Agent": "Mozilla/5.0"}
-        )
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            img_data = resp.read()
+        img_data = safe_fetch_image(image_url)
+        if img_data is None:
+            return False
 
         filename = f"{slug}.jpg"
         food_item.image.save(filename, ContentFile(img_data), save=True)

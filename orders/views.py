@@ -507,6 +507,16 @@ def order_complete(request):
 # Vendor — update order status (AJAX)
 # ─────────────────────────────────────────────
 
+ALLOWED_TRANSITIONS = {
+    'New':              ('Accepted', 'Cancelled'),
+    'Accepted':         ('Preparing', 'Out for Delivery', 'Completed', 'Cancelled'),
+    'Preparing':        ('Out for Delivery', 'Completed', 'Cancelled'),
+    'Out for Delivery': ('Completed', 'Cancelled'),
+    'Completed':        (),
+    'Cancelled':        (),
+}
+
+
 @login_required(login_url='login')
 def update_order_status(request):
     if request.method != 'POST':
@@ -534,6 +544,12 @@ def update_order_status(request):
         order = Order.objects.get(order_number=order_number, vendors=vendor)
     except Order.DoesNotExist:
         return JsonResponse({'success': False, 'error': 'Order not found or access denied'}, status=404)
+
+    if new_status != order.status and new_status not in ALLOWED_TRANSITIONS.get(order.status, ()):
+        return JsonResponse({
+            'success': False,
+            'error': f'Cannot change status from {order.status} to {new_status}',
+        }, status=400)
 
     order.status = new_status
     order.save(update_fields=['status', 'updated_at'])
