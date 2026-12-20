@@ -99,66 +99,48 @@ def _get_limits():
     return getattr(settings, 'AI_RATE_LIMITS', DEFAULT_RATE_LIMITS)
 
 
-def check_rate_limit(user=None, ip=None):
+def _bump_bucket(identifier, window, span):
+    """Atomically count one hit and return the bucket (resets when expired)."""
+    from django.db.models import F
     from .models import RateLimitBucket
 
+    now = timezone.now()
+    bucket, _ = RateLimitBucket.objects.get_or_create(
+        identifier=identifier, window=window,
+        defaults={'count': 0, 'reset_at': now + span},
+    )
+    # Conditional UPDATE: only one concurrent request performs the reset.
+    RateLimitBucket.objects.filter(pk=bucket.pk, reset_at__lte=now).update(
+        count=0, reset_at=now + span)
+    RateLimitBucket.objects.filter(pk=bucket.pk).update(count=F('count') + 1)
+    bucket.refresh_from_db()
+    return bucket, now
+
+
+def check_rate_limit(user=None, ip=None):
     limits = _get_limits()
-    now    = timezone.now()
 
     if user and user.is_authenticated:
         identifier = f"user_{user.id}"
 
-        minute_limit = limits.get('user_per_minute', 10)
-        bucket_min, _ = RateLimitBucket.objects.get_or_create(
-            identifier=identifier,
-            window='minute',
-            defaults={'count': 0, 'reset_at': now + timedelta(minutes=1)},
-        )
-        if now >= bucket_min.reset_at:
-            bucket_min.count    = 0
-            bucket_min.reset_at = now + timedelta(minutes=1)
-        bucket_min.count += 1
-        bucket_min.save(update_fields=['count', 'reset_at'])
-        if bucket_min.count > minute_limit:
+        bucket_min, now = _bump_bucket(identifier, 'minute', timedelta(minutes=1))
+        if bucket_min.count > limits.get('user_per_minute', 10):
             secs_left = max(0, int((bucket_min.reset_at - now).total_seconds()))
             return False, f"⏳ You're sending messages too quickly. Please wait {secs_left}s before trying again."
 
-        day_limit = limits.get('user_per_day', 200)
-        bucket_day, _ = RateLimitBucket.objects.get_or_create(
-            identifier=identifier,
-            window='day',
-            defaults={'count': 0, 'reset_at': now + timedelta(days=1)},
-        )
-        if now >= bucket_day.reset_at:
-            bucket_day.count    = 0
-            bucket_day.reset_at = now + timedelta(days=1)
-        bucket_day.count += 1
-        bucket_day.save(update_fields=['count', 'reset_at'])
-        if bucket_day.count > day_limit:
+        bucket_day, _ = _bump_bucket(identifier, 'day', timedelta(days=1))
+        if bucket_day.count > limits.get('user_per_day', 200):
             return False, "📅 You've reached your daily AI message limit. It resets at midnight — come back tomorrow!"
 
         return True, ''
 
-    else:
-        if not ip:
-            return True, ''
-
-        guest_limit = limits.get('guest_per_day', 20)
-        identifier  = f"ip_{ip}"
-        bucket, _ = RateLimitBucket.objects.get_or_create(
-            identifier=identifier,
-            window='day',
-            defaults={'count': 0, 'reset_at': now + timedelta(days=1)},
-        )
-        if now >= bucket.reset_at:
-            bucket.count    = 0
-            bucket.reset_at = now + timedelta(days=1)
-        bucket.count += 1
-        bucket.save(update_fields=['count', 'reset_at'])
-        if bucket.count > guest_limit:
-            return False, "🔐 You've used all your free guest messages today. Log in for more!"
-
+    if not ip:
         return True, ''
+
+    bucket, _ = _bump_bucket(f"ip_{ip}", 'day', timedelta(days=1))
+    if bucket.count > limits.get('guest_per_day', 20):
+        return False, "🔐 You've used all your free guest messages today. Log in for more!"
+    return True, ''
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -306,8 +288,8 @@ def build_message_history(session, max_messages=10):
 
 
 def get_client_ip(request):
-    xff = request.META.get('HTTP_X_FORWARDED_FOR')
-    return xff.split(',')[0].strip() if xff else request.META.get('REMOTE_ADDR')
+    from accounts.utils import get_client_ip as _get
+    return _get(request)
 
 
 # ── FOOD ITEM GENERATOR ──────────────────────────────────────────────────────

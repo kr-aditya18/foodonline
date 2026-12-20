@@ -4,7 +4,8 @@ from .forms import UserForm
 from .models import User,UserProfile
 from django.contrib import messages,auth
 from vendor.forms import VendorForm
-from .utils import detectUser,send_verification_email
+from .utils import (detectUser, send_verification_email, get_client_ip,
+                    throttle_blocked, throttle_hit, throttle_clear)
 from django.contrib.auth.decorators import login_required,user_passes_test
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.contrib.auth.password_validation import validate_password
@@ -12,6 +13,10 @@ from django.utils.http import urlsafe_base64_decode
 from django.contrib.auth.tokens import default_token_generator
 from vendor.models import Vendor
 from django.template.defaultfilters import slugify
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCK_SECONDS = 15 * 60
+
+
 # Restrict the vendor from accessing the customer page
 def check_role_vendor(user):
     if user.role == 1:
@@ -121,14 +126,20 @@ def login(request):
         messages.warning(request,"You are already logged in")
         return redirect('myAccount')
     elif request.method == 'POST':
-        email = request.POST['email']
-        password = request.POST['password']
+        email = request.POST.get('email', '').strip()
+        password = request.POST.get('password', '')
+        fail_key = f'login_fail:{get_client_ip(request)}:{email.lower()}'
+        if throttle_blocked(fail_key, LOGIN_MAX_FAILURES):
+            messages.error(request, 'Too many failed attempts. Please try again in 15 minutes.')
+            return redirect('login')
         user = auth.authenticate(email=email, password=password)
         if user is not None:
+            throttle_clear(fail_key)
             auth.login(request,user)
             messages.success(request,"You are now logged in")
             return redirect('myAccount')
         else:
+            throttle_hit(fail_key, LOGIN_LOCK_SECONDS)
             messages.error(request,'Invalid Login Credentials')
             return redirect('login')
     return render(request,'accounts/login.html')
@@ -162,7 +173,12 @@ def vendordashboard(request):
 
 def forgot_password(request):
     if request.method == 'POST':
-        email = request.POST['email']
+        email = request.POST.get('email', '').strip()
+        reset_key = f'pwreset:{get_client_ip(request)}'
+        if throttle_blocked(reset_key, 5):
+            messages.error(request, 'Too many requests. Please try again later.')
+            return redirect('forgot_password')
+        throttle_hit(reset_key, 3600)
         user = User.objects.filter(email__iexact=email).first()
         if user:
             mail_subject = 'Reset Your Password'

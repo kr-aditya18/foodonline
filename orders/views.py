@@ -25,6 +25,12 @@ from django.template.loader import render_to_string
 # Helpers
 # ─────────────────────────────────────────────
 
+def to_paise(amount):
+    """Rupees (Decimal/float/str) -> integer paise, rounded half-up, no float error."""
+    from decimal import ROUND_HALF_UP
+    return int((Decimal(str(amount)) * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+
+
 def make_serializable(obj):
     if isinstance(obj, Decimal):
         return float(obj)
@@ -138,9 +144,9 @@ def place_order(request):
             order.city           = form.cleaned_data['city']
             order.pin_code       = form.cleaned_data['pin_code']
             order.user           = request.user
-            order.total          = float(grand_total)
+            order.total          = Decimal(grand_total).quantize(Decimal('0.01'))
             order.tax_data       = make_serializable(tax_data)
-            order.total_tax      = float(total_tax)
+            order.total_tax      = Decimal(total_tax).quantize(Decimal('0.01'))
             order.payment_method = request.POST.get('payment_method', 'PayPal')
             order.save()
             order.order_number   = generate_order_number(order.id)
@@ -167,7 +173,7 @@ def place_order(request):
             }
             return render(request, 'orders/place_order.html', context)
         else:
-            print(form.errors)
+            pass
 
     billing_data = request.session.pop('billing_data', {})
     return render(request, 'orders/place_order.html', {
@@ -390,7 +396,7 @@ def razorpay_create_order(request):
             return JsonResponse({"error": "No order found"}, status=400)
 
         client       = get_razorpay_client()
-        amount_paise = int(round(order.total * 100))
+        amount_paise = to_paise(order.total)
 
         rzp_order = client.order.create({
             "amount":          amount_paise,
@@ -440,7 +446,7 @@ def razorpay_capture_order(request):
         rzp_payment = client.payment.fetch(razorpay_payment_id)
         rzp_order   = client.order.fetch(razorpay_order_id)
 
-        expected_paise = int(round(order.total * 100))
+        expected_paise = to_paise(order.total)
         if (
             rzp_order.get('receipt') != order.order_number
             or rzp_payment.get('order_id') != razorpay_order_id
@@ -459,7 +465,7 @@ def razorpay_capture_order(request):
                 user=request.user,
                 transaction_id=razorpay_payment_id,
                 payment_method='RazorPay',
-                amount=expected_paise / 100,
+                amount=Decimal(expected_paise) / 100,
                 status='COMPLETED',
             )
             _finalize_order(request, locked, payment)
