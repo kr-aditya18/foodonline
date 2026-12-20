@@ -10,12 +10,27 @@ from menu.models import Category, FoodItem
 from menu.forms import CategoryForm, FoodItemForm
 from django.utils.text import slugify
 from django.http import JsonResponse
+from django.views.decorators.http import require_POST
+from django.db import IntegrityError
 from django.db.models import Sum
 from django.utils import timezone
 import json
 from .models import OpeningHour, DAYS, HOUR_OF_DAY_24
 from orders.models import Order, OrderedFood
 from ai_assistant.models import FoodReview
+
+def unique_food_slug(title, exclude_pk=None):
+    """FoodItem.slug is globally unique; add -1, -2... on collision."""
+    base = slugify(title) or 'item'
+    slug, n = base, 1
+    qs = FoodItem.objects.all()
+    if exclude_pk:
+        qs = qs.exclude(pk=exclude_pk)
+    while qs.filter(slug=slug).exists():
+        slug = f'{base}-{n}'
+        n += 1
+    return slug
+
 
 def get_vendor(request):
     vendor = Vendor.objects.get(user=request.user)
@@ -142,8 +157,7 @@ def vprofile(request):
             messages.success(request, 'Settings updated.')
             return redirect('vprofile')
         else:
-            print(profile_form.errors)
-            print(vendor_form.errors)
+            pass
     else:
         profile_form = UserProfileForm(instance=profile)
         vendor_form  = VendorForm(instance=vendor)
@@ -170,7 +184,7 @@ def menu_builder(request):
 @user_passes_test(check_role_vendor)
 def fooditems_by_category(request, pk=None):
     vendor    = get_vendor(request)
-    category  = get_object_or_404(Category, pk=pk)
+    category  = get_object_or_404(Category, pk=pk, vendor=vendor)
     fooditems = FoodItem.objects.filter(vendor=vendor, category=category)
     context   = {'fooditems': fooditems, 'category': category}
     return render(request, 'vendor/fooditems_by_category.html', context)
@@ -196,7 +210,7 @@ def add_category(request):
 @login_required(login_url='login')
 @user_passes_test(check_role_vendor)
 def edit_category(request, pk=None):
-    category = get_object_or_404(Category, pk=pk)
+    category = get_object_or_404(Category, pk=pk, vendor=get_vendor(request))
     if request.method == 'POST':
         form = CategoryForm(request.POST, instance=category)
         if form.is_valid():
@@ -213,8 +227,9 @@ def edit_category(request, pk=None):
 
 @login_required(login_url='login')
 @user_passes_test(check_role_vendor)
+@require_POST
 def delete_category(request, pk=None):
-    category = get_object_or_404(Category, pk=pk)
+    category = get_object_or_404(Category, pk=pk, vendor=get_vendor(request))
     category.delete()
     messages.success(request, 'Category deleted successfully.')
     return redirect('menu_builder')
@@ -228,43 +243,45 @@ def add_food(request):
         if form.is_valid():
             food        = form.save(commit=False)
             food.vendor = get_vendor(request)
-            food.slug   = slugify(food.food_title)
-            form.save()
+            food.slug   = unique_food_slug(food.food_title)
+            food.save()
             messages.success(request, 'Food item added successfully.')
             return redirect('fooditems_by_category', food.category.id)
     else:
         form = FoodItemForm()
-        form.fields['category'].queryset = Category.objects.filter(vendor=get_vendor(request))
+    form.fields['category'].queryset = Category.objects.filter(vendor=get_vendor(request))
     return render(request, 'vendor/add_food.html', {'form': form})
 
 
 @login_required(login_url='login')
 @user_passes_test(check_role_vendor)
 def edit_food(request, pk=None):
-    food = get_object_or_404(FoodItem, pk=pk)
+    food = get_object_or_404(FoodItem, pk=pk, vendor=get_vendor(request))
     if request.method == 'POST':
         form = FoodItemForm(request.POST, request.FILES, instance=food)
         if form.is_valid():
             foodtitle   = form.cleaned_data['food_title']
             food        = form.save(commit=False)
             food.vendor = get_vendor(request)
-            food.slug   = slugify(foodtitle)
-            form.save()
+            food.slug   = unique_food_slug(foodtitle, exclude_pk=food.pk)
+            food.save()
             messages.success(request, 'Food item updated successfully.')
             return redirect('fooditems_by_category', food.category.id)
     else:
         form = FoodItemForm(instance=food)
-        form.fields['category'].queryset = Category.objects.filter(vendor=get_vendor(request))
+    form.fields['category'].queryset = Category.objects.filter(vendor=get_vendor(request))
     return render(request, 'vendor/edit_food.html', {'form': form, 'food': food})
 
 
 @login_required(login_url='login')
 @user_passes_test(check_role_vendor)
+@require_POST
 def delete_food(request, pk=None):
-    food = get_object_or_404(FoodItem, pk=pk)
+    food = get_object_or_404(FoodItem, pk=pk, vendor=get_vendor(request))
+    category_id = food.category_id
     food.delete()
     messages.success(request, 'Food item deleted successfully.')
-    return redirect('fooditems_by_category', food.category.id)
+    return redirect('fooditems_by_category', category_id)
 
 
 @login_required(login_url='login')

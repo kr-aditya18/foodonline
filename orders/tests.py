@@ -213,3 +213,34 @@ class OrderAccessTests(OrderTestBase):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 404)
+
+
+class OrderStatusTransitionTests(OrderTestBase):
+    def _set(self, status):
+        return self.client.post(
+            reverse('update_order_status'),
+            data=json.dumps({'order_number': 'ORD1', 'status': status}),
+            content_type='application/json',
+        )
+
+    def setUp(self):
+        super().setUp()
+        self.order.vendors.add(self.vendor)
+        self.client.force_login(self.vendor.user)
+
+    def test_valid_forward_transition(self):
+        self.order.status = 'New'
+        self.order.save()
+        self.assertEqual(self._set('Accepted').status_code, 200)
+
+    def test_completed_order_cannot_go_back(self):
+        self.order.status = 'Completed'
+        self.order.save()
+        self.assertEqual(self._set('New').status_code, 400)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, 'Completed')
+
+    def test_cancelled_order_cannot_be_completed(self):
+        self.order.status = 'Cancelled'
+        self.order.save()
+        self.assertEqual(self._set('Completed').status_code, 400)
