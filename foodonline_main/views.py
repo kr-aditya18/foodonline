@@ -1,16 +1,6 @@
 from django.shortcuts import render
 from vendor.models import Vendor
-import math
 
-
-
-def _haversine_km(lat1, lon1, lat2, lon2):
-    R = 6371.0
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlam = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
-    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
 def home(request):
@@ -30,21 +20,8 @@ def home(request):
         has_location = False
 
     if has_location:
-        vendors_with_dist = []
-        for v in vendors:
-            try:
-                v_lat = float(v.user_profile.latitude)
-                v_lng = float(v.user_profile.longitude)
-                if not v_lat or not v_lng:
-                    continue
-            except (ValueError, TypeError, AttributeError):
-                continue
-            dist = _haversine_km(user_lat, user_lng, v_lat, v_lng)
-            v.distance_km = round(dist, 2)
-            vendors_with_dist.append((v, dist))
-
-        vendors_with_dist.sort(key=lambda x: x[1])
-        vendor_objs = [v for v, d in vendors_with_dist[:8]]
+        from vendor.utils import vendors_by_distance
+        vendor_objs = vendors_by_distance(vendors, user_lat, user_lng)[:8]
     else:
         vendor_objs = list(vendors[:8])
 
