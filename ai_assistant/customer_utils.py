@@ -285,7 +285,9 @@ def _get_customer_city(user) -> str | None:
 # Status → emoji + human label
 ORDER_STATUS_META = {
     'New':       {'emoji': '🆕', 'label': 'Order Placed',    'color': '#3498db'},
-    'Accepted':  {'emoji': '👨‍🍳', 'label': 'Being Prepared',  'color': '#e67e22'},
+    'Accepted':  {'emoji': '👨‍🍳', 'label': 'Accepted by restaurant', 'color': '#e67e22'},
+    'Preparing': {'emoji': '🍳', 'label': 'Being prepared',  'color': '#e67e22'},
+    'Out for Delivery': {'emoji': '🛵', 'label': 'Out for delivery', 'color': '#8e44ad'},
     'Completed': {'emoji': '✅', 'label': 'Delivered',        'color': '#27ae60'},
     'Cancelled': {'emoji': '❌', 'label': 'Cancelled',        'color': '#c0392b'},
 }
@@ -294,6 +296,8 @@ ORDER_STATUS_META = {
 ORDER_TIMELINE = {
     'New':       ['Order Placed 🆕', 'Waiting for vendor...', '', ''],
     'Accepted':  ['Order Placed 🆕', 'Accepted by vendor 👨‍🍳', 'Being prepared...', ''],
+    'Preparing': ['Order Placed 🆕', 'Accepted 👨‍🍳', 'Being prepared 🍳', ''],
+    'Out for Delivery': ['Order Placed 🆕', 'Accepted 👨‍🍳', 'Prepared ✅', 'On the way 🛵'],
     'Completed': ['Order Placed 🆕', 'Accepted 👨‍🍳', 'Prepared ✅', 'Delivered 🎉'],
     'Cancelled': ['Order Placed 🆕', 'Cancelled ❌', '', ''],
 }
