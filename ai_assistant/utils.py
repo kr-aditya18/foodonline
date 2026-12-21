@@ -153,7 +153,7 @@ def log_interaction(
 def call_openrouter(
     messages, role='guest', model=None,
     user=None, ip=None, session_key='', feature='chat', user_message='',
-    extra_system='', task='quality', max_tokens=400,
+    extra_system='', task='quality', max_tokens=400, temperature=0.7,
 ):
     """
     Run a chat completion through the model-fallback gateway (Groq + OpenRouter).
@@ -168,7 +168,7 @@ def call_openrouter(
         system += "\n\n" + extra_system
     full_messages = [{"role": "system", "content": system}] + messages
 
-    result = llm.complete(full_messages, task=task, max_tokens=max_tokens)
+    result = llm.complete(full_messages, task=task, max_tokens=max_tokens, temperature=temperature)
 
     if result.ok:
         log_interaction(

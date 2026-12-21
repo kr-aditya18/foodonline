@@ -138,6 +138,70 @@ def vendor_facts(user):
     return lines
 
 
+def restaurant_facts(text, limit=2):
+    """Public facts about restaurants whose name appears in the message."""
+    from django.utils import timezone
+    from menu.models import FoodItem
+    from vendor.models import OpeningHour, Vendor
+    from vendor.utils import is_open_now
+
+    low = (text or '').lower()
+    lines = []
+    names = []
+    for v in Vendor.objects.filter(is_approved=True, user__is_active=True).select_related('user', 'user_profile'):
+        name = (v.vendor_name or '').strip()
+        if len(name) < 3 or name.lower() not in low:
+            continue
+        names.append(name)
+        today = timezone.localtime().weekday() + 1
+        slots = OpeningHour.objects.filter(vendor=v, day=today)
+        if not slots.exists():
+            hours = 'no hours listed for today'
+        elif slots.filter(is_closed=True).exists():
+            hours = 'closed today'
+        else:
+            hours = ', '.join(f'{x.from_hour} to {x.to_hour}' for x in slots)
+        prof = v.user_profile
+        dishes = FoodItem.objects.filter(vendor=v, is_available=True).order_by('food_title')[:8]
+        lines.append(
+            f"- {name}: {'OPEN now' if is_open_now(v) else 'CLOSED now'}; today's hours: {hours}; "
+            f"city: {prof.city or 'n/a'}; address: {prof.address or 'n/a'}; phone: {v.user.phone_number or 'not listed'}; "
+            f"dishes: " + ('; '.join(f'{d.food_title} {_rupees(d.price)}' for d in dishes) or 'none listed')
+        )
+        if len(lines) >= limit:
+            break
+    return lines
+
+
+_NUM = re.compile(r'\d[\d,]*(?:\.\d+)?')
+_CHECK = re.compile(r'₹\s?\d[\d,]*(?:\.\d+)?|\b\d{6,}\b')
+
+
+def _norm_num(tok):
+    tok = tok.replace('₹', '').replace(',', '').strip()
+    try:
+        f = float(tok)
+        return str(int(f)) if f == int(f) else str(f)
+    except ValueError:
+        return tok
+
+
+def ungrounded_figures(reply, source_text):
+    """Amounts (₹) and long numbers in the reply that do not appear in the facts or the user's message."""
+    allowed = {_norm_num(t) for t in _NUM.findall(source_text or '')}
+    return [t for t in _CHECK.findall(reply or '') if _norm_num(t) not in allowed]
+
+
+def enforce_grounding(reply, source_text, fallback=''):
+    """If the model quoted a price/number it was never given, do not show it."""
+    bad = ungrounded_figures(reply, source_text)
+    if not bad:
+        return reply, False
+    logger.warning('[assistant] ungrounded figures blocked: %s', bad[:3])
+    return (fallback or "I can't confirm that detail from what I can see. "
+            "Please check your orders page or contact the restaurant."), True
+
+
 POLICY_FACTS = [
     "- FoodOnline is a marketplace: each restaurant prepares and handles its own orders.",
     "- Payments: Razorpay (INR) and PayPal. Order emails go to the customer and the restaurant.",
@@ -149,17 +213,21 @@ POLICY_FACTS = [
 
 def build_grounding(user, role, text):
     """
-    Returns (system_addendum, fallback_reply, topics).
+    Returns a dict: addendum (text for the model), fallback (answer if all models fail),
+    topics, used (what data was consulted) and direct (an exact answer that needs no model).
     Only data belonging to ``user`` is ever included.
     """
     topics = detect_topics(text)
     blocks = []
     fallback_parts = []
+    used = []
+    direct = ''
 
     if role == 'customer' and topics & {'orders', 'refund'}:
         orders, lines = customer_order_facts(user)
         if lines:
             blocks.append("CUSTOMER'S RECENT ORDERS:\n" + '\n'.join(lines))
+            used.append('your recent orders')
             o = orders[0]
             fallback_parts.append(
                 f"Your latest order {o['order_number']} is {o['status_label']} ({o['status']}). "
@@ -175,6 +243,9 @@ def build_grounding(user, role, text):
         else:
             blocks.append("CUSTOMER'S RECENT ORDERS: none yet.")
             fallback_parts.append("I can't see any orders on your account yet.")
+            direct = "I can't see any orders on your account yet. Browse restaurants and place your first order 🍽️"
+        if lines and topics == {'orders'} and len(text) <= 80:
+            direct = ' '.join(fallback_parts[:2])
     elif role == 'guest' and topics & {'orders', 'refund'}:
         fallback_parts.append("Please log in so I can look up your orders.")
 
@@ -182,13 +253,28 @@ def build_grounding(user, role, text):
         lines = food_facts(text, user=user if role == 'customer' else None)
         if lines:
             blocks.append("MATCHING DISHES ON FOODONLINE:\n" + '\n'.join(lines))
+            used.append('dishes on FoodOnline')
             fallback_parts.append("Here are some dishes you might like:\n" + '\n'.join(lines))
+        elif topics & {'food'}:
+            blocks.append("MATCHING DISHES ON FOODONLINE: none found. Do not name any specific dish or "
+                          "restaurant; suggest searching or browsing instead.")
 
     if role == 'vendor' and (topics & {'vendor_ops', 'orders'} or not topics):
         lines = vendor_facts(user)
         if lines:
+            used.append('your restaurant data')
             blocks.append("THIS VENDOR'S BUSINESS:\n" + '\n'.join(lines))
             fallback_parts.append('\n'.join(lines))
+
+    try:
+        rlines = restaurant_facts(text)
+    except Exception as exc:
+        logger.warning('[assistant] restaurant facts failed: %s', exc)
+        rlines = []
+    if rlines:
+        blocks.append("RESTAURANTS MENTIONED:\n" + '\n'.join(rlines))
+        used.append('restaurant info')
+        fallback_parts.append('\n'.join(rlines))
 
     blocks.append("PLATFORM POLICY:\n" + '\n'.join(POLICY_FACTS))
     addendum = (
@@ -197,7 +283,8 @@ def build_grounding(user, role, text):
         "restaurants, times or refund promises):\n\n" + '\n\n'.join(blocks)
     )
     fallback = '\n\n'.join(fallback_parts)
-    return addendum, fallback, topics
+    return {'addendum': addendum, 'fallback': fallback, 'topics': topics,
+            'used': used, 'direct': direct}
 
 
 GENERIC_FALLBACK = (
