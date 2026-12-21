@@ -138,10 +138,10 @@ def chat_api(request):
 
     # ── Ground the answer in the user's own data ────────────
     try:
-        addendum, fallback, topics = assistant.build_grounding(user, role, user_message)
+        g = assistant.build_grounding(user, role, user_message)
     except Exception as exc:
         logger.warning(f"[chat] grounding failed: {exc}")
-        addendum, fallback, topics = '', '', set()
+        g = {'addendum': '', 'fallback': '', 'topics': set(), 'used': [], 'direct': ''}
 
     if session:
         ChatMessage.objects.create(session=session, role='user', content=user_message)
@@ -149,18 +149,25 @@ def chat_api(request):
     else:
         history = [{"role": "user", "content": user_message}]
 
-    result = call_openrouter(
-        history, role=role,
-        user=user, ip=ip, session_key=session_key,
-        feature='chat', user_message=user_message,
-        extra_system=addendum, task='quality',
-    )
-
-    if result['success']:
-        ai_reply = assistant.postprocess_reply(result['reply'])
+    if g['direct']:
+        # Exact answer straight from the database: no model, no guessing, instant.
+        ai_reply = g['direct']
+        log_interaction(user=user, role=role, ip=ip, feature='order_track', session_key=session_key,
+                        user_message=user_message, ai_reply=ai_reply, model_used='direct', success=True)
     else:
-        # Every model failed: still answer from the facts we already have.
-        ai_reply = assistant.postprocess_reply(fallback) if fallback else assistant.GENERIC_FALLBACK
+        result = call_openrouter(
+            history, role=role,
+            user=user, ip=ip, session_key=session_key,
+            feature='chat', user_message=user_message,
+            extra_system=g['addendum'], task='quality', temperature=0.3,
+        )
+        if result['success']:
+            ai_reply = assistant.postprocess_reply(result['reply'])
+            ai_reply, _blocked = assistant.enforce_grounding(
+                ai_reply, g['addendum'] + ' ' + user_message, g['fallback'])
+        else:
+            # Every model failed: still answer from the facts we already have.
+            ai_reply = assistant.postprocess_reply(g['fallback']) if g['fallback'] else assistant.GENERIC_FALLBACK
 
     if session:
         ChatMessage.objects.create(session=session, role='assistant', content=ai_reply)
@@ -178,6 +185,7 @@ def chat_api(request):
         'reply':       ai_reply,
         'session_key': session_key,
         'role':        role,
+        'sources':     g['used'],
     })
 
 

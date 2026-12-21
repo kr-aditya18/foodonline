@@ -133,7 +133,7 @@ class ChatFlowTests(TestCase):
     def test_order_question_gets_own_orders_only(self):
         self.client.force_login(self.cust)
         with mock.patch('requests.post', return_value=_resp(200, 'Your order is being prepared.')) as post:
-            r = self._chat('where is my order?')
+            r = self._chat('I want a refund for my order, what do I do about payment?')
         self.assertEqual(r.status_code, 200)
         sent = json.dumps(post.call_args.kwargs['json']['messages'])
         self.assertIn('ORD-MINE-1', sent)
@@ -177,3 +177,47 @@ class ChatFlowTests(TestCase):
         for body in ('[]', '{"message": 5}', '{"message": ""}', 'nope'):
             r = self.client.post(reverse('ai_chat'), data=body, content_type='application/json')
             self.assertEqual(r.status_code, 400, body)
+
+
+    def test_simple_status_question_is_answered_directly_without_model(self):
+        self.client.force_login(self.cust)
+        with mock.patch('requests.post') as post:
+            r = self._chat('where is my order?')
+        post.assert_not_called()
+        data = r.json()
+        self.assertIn('ORD-MINE-1', data['reply'])
+        self.assertNotIn('ORD-SECRET-9', data['reply'])
+        self.assertIn('your recent orders', data['sources'])
+
+    def test_made_up_price_is_blocked(self):
+        self.client.force_login(self.cust)
+        with mock.patch('requests.post', return_value=_resp(200, 'Paneer Biryani costs \u20b9999 at Tasty Place.')):
+            r = self._chat('how much is the paneer biryani at Tasty Place')
+        self.assertNotIn('999', r.json()['reply'])
+
+    def test_real_price_passes(self):
+        with mock.patch('requests.post', return_value=_resp(200, 'Paneer Biryani is \u20b9180 at Tasty Place.')):
+            r = self._chat('how much is the paneer biryani at Tasty Place')
+        self.assertIn('180', r.json()['reply'])
+        self.assertIn('restaurant info', r.json()['sources'])
+
+    def test_restaurant_facts_include_hours_and_dishes(self):
+        lines = assistant.restaurant_facts('is tasty place open now?')
+        self.assertTrue(lines)
+        self.assertIn('Paneer Biryani', lines[0])
+        self.assertIn('Tasty Place', lines[0])
+
+    def test_no_matching_dishes_tells_model_not_to_invent(self):
+        FoodItem.objects.all().delete()
+        with mock.patch('requests.post', return_value=_resp(200, 'Sorry, nothing found.')) as post:
+            self._chat('recommend some sushi')
+        sent = json.dumps(post.call_args.kwargs['json']['messages'])
+        self.assertIn('none found', sent)
+
+
+class GroundingUnitTests(SimpleTestCase):
+    def test_ungrounded_figures(self):
+        src = 'Paneer Biryani \u20b9180 order 20261220123'
+        self.assertEqual(assistant.ungrounded_figures('It is \u20b9180.00', src), [])
+        self.assertEqual(assistant.ungrounded_figures('It is \u20b9 1,000', src), ['\u20b9 1,000'])
+        self.assertEqual(assistant.ungrounded_figures('Order 99999999 is late', src), ['99999999'])

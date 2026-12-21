@@ -241,6 +241,32 @@
   border:     1px solid var(--foi-border);
   padding:    10px 16px;
 }
+.foi-typing-row {
+  display:     flex;
+  align-items: center;
+  gap:         9px;
+}
+.foi-spinner {
+  width:         16px;
+  height:        16px;
+  border:        2px solid var(--foi-border);
+  border-top-color: #e31837;
+  border-radius: 50%;
+  animation:     foi-spin 0.8s linear infinite;
+  flex-shrink:   0;
+}
+.foi-status-text {
+  font-size: 13px;
+  color:     var(--foi-muted);
+}
+.foi-sources {
+  font-size:  11px;
+  color:      var(--foi-muted);
+  margin:     3px 4px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .foi-spinner { animation-duration: 2.4s; }
+}
 .foi-typing-dots {
   display:     flex;
   gap:         4px;
@@ -1636,4 +1662,4 @@
   font-weight: 700;
   min-width: 24px;
   text-align: center;
-}
+}
