@@ -114,47 +114,13 @@ Return ONLY the JSON object. No explanation, no markdown, no extra text."""
         {"role": "user",   "content": user_prompt},
     ]
 
-    api_key = getattr(settings, 'OPENROUTER_API_KEY', '')
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type":  "application/json",
-        "HTTP-Referer":  getattr(settings, 'SITE_URL', 'https://foodonline.onrender.com'),
-        "X-Title":       "FoodOnline AI Assistant",
-    }
-
-    MODELS = [
-        "openrouter/free",
-        "google/gemma-3n-e4b-it:free",
-        "arcee-ai/trinity-large-preview:free",
-        "cognitivecomputations/dolphin-mistral-24b-venice-edition:free",
-    ]
-
-    raw = None
-    for model in MODELS:
-        try:
-            resp = requests.post(
-                OPENROUTER_API_URL,
-                headers=headers,
-                json={
-                    "model":       model,
-                    "messages":    full_messages,
-                    "max_tokens":  800,
-                    "temperature": 0.2,
-                },
-                timeout=30,
-            )
-            if resp.status_code == 200:
-                raw = resp.json()['choices'][0]['message']['content'].strip()
-                logger.info(f"Food gen OK — model: {model}")
-                break
-            else:
-                logger.error(f"Food gen {resp.status_code}: {resp.text[:200]}")
-        except Exception as e:
-            logger.error(f"Food gen error ({model}): {e}")
-            continue
-
-    if not raw:
+    from . import llm
+    result = llm.complete(full_messages, task='fast', max_tokens=500,
+                          temperature=0.2, json_mode=True)
+    if not result.ok:
         raise ValueError("All models failed to generate food item.")
+    raw = result.text
+    logger.info(f"Food gen OK — {result.provider}/{result.model}")
 
     # Strip markdown fences if a model misbehaves
     raw = re.sub(r"```(?:json)?", "", raw).strip().strip("`").strip()
@@ -173,7 +139,10 @@ Return ONLY the JSON object. No explanation, no markdown, no extra text."""
     if missing:
         raise ValueError(f"AI response missing keys: {missing}")
 
-    data["price"] = float(data["price"])
+    try:
+        data["price"] = float(str(data["price"]).replace("₹", "").replace(",", "").strip())
+    except (ValueError, TypeError):
+        data["price"] = 150.0
     if not isinstance(data["tags"], list):
         data["tags"] = [str(data["tags"])]
 

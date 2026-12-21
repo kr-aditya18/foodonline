@@ -147,6 +147,10 @@ DEFAULT_FROM_EMAIL = _env('DEFAULT_FROM_EMAIL', 'FoodOnline <noreply@foodonline.
 # ── AI assistant (optional; the site starts without the keys) ─────────────────
 OPENROUTER_API_KEY = _env('OPENROUTER_API_KEY')
 GROQ_API_KEY = _env('GROQ_API_KEY')
+AI_ENABLED = _env_bool('AI_ENABLED', True)            # kill switch: AI_ENABLED=false in .env
+AI_GROQ_MODELS = _env('AI_GROQ_MODELS')               # optional comma list, skips auto-discovery
+AI_OPENROUTER_MODELS = _env('AI_OPENROUTER_MODELS')   # optional comma list
+SITE_URL = f'https://{CANONICAL_HOST}'
 AI_RATE_LIMITS = {
     'user_per_minute': 10,
     'user_per_day': 200,
