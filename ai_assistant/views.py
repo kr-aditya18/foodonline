@@ -82,72 +82,102 @@ def chat_api(request):
         body = json.loads(request.body)
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'success': False, 'error': 'Invalid JSON'}, status=400)
+    if not isinstance(body, dict):
+        return JsonResponse({'success': False, 'error': 'Invalid JSON'}, status=400)
 
-    user_message = body.get('message', '').strip()
-    client_key   = body.get('session_key', '')
+    from django.conf import settings as dj_settings
+    from . import assistant
+    from .utils import check_rate_limit
 
+    raw_message = body.get('message', '')
+    if not isinstance(raw_message, str):
+        return JsonResponse({'success': False, 'error': 'Invalid message'}, status=400)
+    client_key = body.get('session_key', '')
+    if not isinstance(client_key, str):
+        client_key = ''
+    client_key = client_key[:64]
+
+    user_message = assistant.sanitize_user_text(raw_message)
     if not user_message:
         return JsonResponse({'success': False, 'error': 'Message cannot be empty'}, status=400)
-
-    if len(user_message) > 1000:
+    if len(raw_message.strip()) > assistant.MAX_INPUT:
         return JsonResponse({'success': False, 'error': 'Message too long (max 1000 chars)'}, status=400)
 
     user = request.user
     role = get_user_role(user)
     ip   = get_client_ip(request)
 
-    # ── Rate limiting (Phase 10) ────────────────────────────
-    from .utils import check_rate_limit
+    # ── Kill switch ─────────────────────────────────────────
+    if not getattr(dj_settings, 'AI_ENABLED', True):
+        return JsonResponse({'success': True, 'reply': assistant.DISABLED_REPLY,
+                             'session_key': client_key, 'role': role})
+
+    # ── Rate limiting ───────────────────────────────────────
     allowed, rate_msg = check_rate_limit(user=user, ip=ip)
     if not allowed:
         return JsonResponse({'success': False, 'error': rate_msg, 'rate_limited': True}, status=429)
 
-    # ── Authenticated user ──────────────────────────────────
+    # ── Session ─────────────────────────────────────────────
+    session = None
     if user.is_authenticated:
         session = _get_or_create_session(user, role, client_key)
+        session_key = session.session_key
+    else:
+        session_key = client_key or generate_session_key()
 
-        ChatMessage.objects.create(session=session, role='user', content=user_message)
+    # ── Guardrail: prompt-injection attempts never reach the model ──
+    if assistant.looks_like_injection(user_message):
+        log_interaction(user=user, role=role, ip=ip, feature='chat', session_key=session_key,
+                        user_message=user_message, ai_reply='[blocked: injection pattern]',
+                        success=False, error_message='blocked_injection')
+        reply = assistant.INJECTION_REPLY
+        if session:
+            ChatMessage.objects.create(session=session, role='user', content=user_message)
+            ChatMessage.objects.create(session=session, role='assistant', content=reply)
+        return JsonResponse({'success': True, 'reply': reply, 'session_key': session_key, 'role': role})
 
-        history = build_message_history(session)
-        result  = call_openrouter(
-            history, role=role,
-            user=user, ip=ip, session_key=session.session_key,
-            feature='chat', user_message=user_message,
-        )
-        ai_reply = result['reply']
-
-        ChatMessage.objects.create(session=session, role='assistant', content=ai_reply)
-
-        return JsonResponse({
-            'success':     True,
-            'reply':       ai_reply,
-            'session_key': session.session_key,
-            'role':        role,
-        })
-
-    # ── Guest user (no DB session) ──────────────────────────
-    result    = call_openrouter(
-        [{"role": "user", "content": user_message}], role='guest',
-        ip=ip, feature='chat', user_message=user_message,
-    )
-    ai_reply  = result['reply']
-    guest_key = client_key or generate_session_key()
-
+    # ── Ground the answer in the user's own data ────────────
     try:
-        GuestChatLog.objects.create(
-            session_key     = guest_key,
-            user_message    = user_message[:500],
-            assistant_reply = ai_reply[:500],
-            ip_address      = get_client_ip(request),
-        )
-    except Exception as e:
-        logger.warning(f"Guest log failed: {e}")
+        addendum, fallback, topics = assistant.build_grounding(user, role, user_message)
+    except Exception as exc:
+        logger.warning(f"[chat] grounding failed: {exc}")
+        addendum, fallback, topics = '', '', set()
+
+    if session:
+        ChatMessage.objects.create(session=session, role='user', content=user_message)
+        history = build_message_history(session)
+    else:
+        history = [{"role": "user", "content": user_message}]
+
+    result = call_openrouter(
+        history, role=role,
+        user=user, ip=ip, session_key=session_key,
+        feature='chat', user_message=user_message,
+        extra_system=addendum, task='quality',
+    )
+
+    if result['success']:
+        ai_reply = assistant.postprocess_reply(result['reply'])
+    else:
+        # Every model failed: still answer from the facts we already have.
+        ai_reply = assistant.postprocess_reply(fallback) if fallback else assistant.GENERIC_FALLBACK
+
+    if session:
+        ChatMessage.objects.create(session=session, role='assistant', content=ai_reply)
+    else:
+        try:
+            GuestChatLog.objects.create(
+                session_key=session_key, user_message=user_message[:500],
+                assistant_reply=ai_reply[:500], ip_address=ip,
+            )
+        except Exception as e:
+            logger.warning(f"Guest log failed: {e}")
 
     return JsonResponse({
         'success':     True,
         'reply':       ai_reply,
-        'session_key': guest_key,
-        'role':        'guest',
+        'session_key': session_key,
+        'role':        role,
     })
 
 
