@@ -59,11 +59,21 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_HSTS_SECONDS = int(_env('HSTS_SECONDS', '0'))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
 
-# ── GDAL / GEOS (symlinks created in the Dockerfile) ──────────────────────────
-# Only forced when the symlinks exist; otherwise Django auto-detects the libraries.
-if os.path.exists('/usr/lib/libgdal.so'):
+# ── GDAL / GEOS ───────────────────────────────────────────────────────────────
+# The Dockerfile creates convenience symlinks. Only use one if it really loads
+# and exports the expected symbol; otherwise let Django auto-detect the library.
+def _usable_lib(path, symbol):
+    try:
+        import ctypes
+        getattr(ctypes.CDLL(path), symbol)
+        return True
+    except (OSError, AttributeError):
+        return False
+
+
+if _usable_lib('/usr/lib/libgdal.so', 'GDALVersionInfo'):
     GDAL_LIBRARY_PATH = '/usr/lib/libgdal.so'
-if os.path.exists('/usr/lib/libgeos_c.so'):
+if _usable_lib('/usr/lib/libgeos_c.so', 'GEOSversion'):
     GEOS_LIBRARY_PATH = '/usr/lib/libgeos_c.so'
 
 
