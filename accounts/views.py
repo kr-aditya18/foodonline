@@ -4,13 +4,19 @@ from .forms import UserForm
 from .models import User,UserProfile
 from django.contrib import messages,auth
 from vendor.forms import VendorForm
-from .utils import detectUser,send_verification_email
+from .utils import (detectUser, send_verification_email, get_client_ip,
+                    throttle_blocked, throttle_hit, throttle_clear)
 from django.contrib.auth.decorators import login_required,user_passes_test
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.contrib.auth.password_validation import validate_password
 from django.utils.http import urlsafe_base64_decode
 from django.contrib.auth.tokens import default_token_generator
 from vendor.models import Vendor
 from django.template.defaultfilters import slugify
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCK_SECONDS = 15 * 60
+
+
 # Restrict the vendor from accessing the customer page
 def check_role_vendor(user):
     if user.role == 1:
@@ -47,8 +53,6 @@ def registerUser(request):
             send_verification_email(request,user,mail_subject,email_template)
             messages.success(request,message="Your account has been registered successfully.")
             return redirect('registerUser')
-        else:
-            print(form.errors)
     else:
         form = UserForm()
 
@@ -122,14 +126,20 @@ def login(request):
         messages.warning(request,"You are already logged in")
         return redirect('myAccount')
     elif request.method == 'POST':
-        email = request.POST['email']
-        password = request.POST['password']
+        email = request.POST.get('email', '').strip()
+        password = request.POST.get('password', '')
+        fail_key = f'login_fail:{get_client_ip(request)}:{email.lower()}'
+        if throttle_blocked(fail_key, LOGIN_MAX_FAILURES):
+            messages.error(request, 'Too many failed attempts. Please try again in 15 minutes.')
+            return redirect('login')
         user = auth.authenticate(email=email, password=password)
         if user is not None:
+            throttle_clear(fail_key)
             auth.login(request,user)
             messages.success(request,"You are now logged in")
             return redirect('myAccount')
         else:
+            throttle_hit(fail_key, LOGIN_LOCK_SECONDS)
             messages.error(request,'Invalid Login Credentials')
             return redirect('login')
     return render(request,'accounts/login.html')
@@ -146,8 +156,8 @@ def myAccount(request):
     return redirect(redirectUrl)
 
 
-@user_passes_test(check_role_customer)
 @login_required(login_url='login')
+@user_passes_test(check_role_customer)
 def custdashboard(request):
     from orders.models import Order
     orders = Order.objects.filter(
@@ -156,24 +166,27 @@ def custdashboard(request):
     return render(request, 'accounts/custdashboard.html', {'orders': orders})
 
 
-@login_required
+@login_required(login_url='login')
 @user_passes_test(check_role_vendor)
 def vendordashboard(request):
     return render(request, 'accounts/vendordashboard.html')
 
 def forgot_password(request):
     if request.method == 'POST':
-        email = request.POST['email']
-        if User.objects.filter(email=email).exists():
-            user = User.objects.get(email__exact=email)
+        email = request.POST.get('email', '').strip()
+        reset_key = f'pwreset:{get_client_ip(request)}'
+        if throttle_blocked(reset_key, 5):
+            messages.error(request, 'Too many requests. Please try again later.')
+            return redirect('forgot_password')
+        throttle_hit(reset_key, 3600)
+        user = User.objects.filter(email__iexact=email).first()
+        if user:
             mail_subject = 'Reset Your Password'
             email_template = 'accounts/emails/reset_password_email.html'
             send_verification_email(request,user,mail_subject,email_template)
-            messages.success(request,'Password reset link has been sent to your email address')
-            return redirect('login')
-        else:
-            messages.error(request,'Account does not exist')
-            return redirect('forgot_password')
+        # Same answer whether or not the account exists (no email enumeration).
+        messages.success(request,'If an account exists for that email, a reset link has been sent.')
+        return redirect('login')
     return render(request,'accounts/forgot_password.html')
 
 def reset_password_validate(request,uidb64,token):
@@ -197,10 +210,19 @@ def reset_password(request):
         confirm_password = request.POST['confirm_password']
         if password == confirm_password:
             pk = request.session.get('uid')
-            user = User.objects.get(pk=pk)
+            user = User.objects.filter(pk=pk).first() if pk else None
+            if user is None:
+                messages.error(request,'Reset session expired. Please request a new link.')
+                return redirect('forgot_password')
+            try:
+                validate_password(password, user)
+            except ValidationError as e:
+                for msg in e.messages:
+                    messages.error(request, msg)
+                return redirect('reset_password')
             user.set_password(password)
-            user.is_active = True
             user.save()
+            request.session.pop('uid', None)
             messages.success(request,'Password reset successful')
             return redirect('login')
         else:

@@ -586,17 +586,22 @@
     appendMessage('user', text);
     inputEl.value        = '';
     inputEl.style.height = 'auto';
-    setTyping(true);
+    setTyping(true, statusLabelFor(text));
     sendBtn.disabled      = true;
     suggsEl.style.display = 'none';
+
+    var aborter = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var abortTimer = aborter ? setTimeout(function () { aborter.abort(); }, 40000) : null;
 
     fetch(CHAT_API_URL, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
       body:    JSON.stringify({ message: text, session_key: sessionKey }),
+      signal:  aborter ? aborter.signal : undefined,
     })
     .then(function (r) { return r.json(); })
     .then(function (data) {
+      if (abortTimer) clearTimeout(abortTimer);
       setTyping(false);
       sendBtn.disabled = false;
       if (data.rate_limited) {
@@ -610,15 +615,21 @@
           sessionStorage.setItem('foi_session_key', sessionKey);
         }
         appendMessage('bot', data.reply);
+        appendSources(data.sources);
         speakReply(data.reply);
         showRoleChips();
       } else {
         appendMessage('bot', '⚠️ Something went wrong. Please try again.');
       }
     })
-    .catch(function () {
+    .catch(function (err) {
+      if (abortTimer) clearTimeout(abortTimer);
       setTyping(false);
       sendBtn.disabled = false;
+      if (err && err.name === 'AbortError') {
+        appendMessage('bot', '⌛ That is taking too long. Please try again in a moment.');
+        return;
+      }
       appendMessage('bot', '⚠️ Connection error. Please check your internet and try again.');
     });
   }
@@ -641,10 +652,40 @@
     scrollBottom();
   }
 
-  function setTyping(show) {
+  var typingTimers = [];
+  function setTyping(show, label) {
     isTyping = show;
-    typingEl.style.display = show ? 'flex' : 'none';
-    if (show) scrollBottom();
+    typingTimers.forEach(clearTimeout);
+    typingTimers = [];
+    var statusEl = typingEl.querySelector('.foi-status-text');
+    if (show) {
+      if (statusEl) statusEl.textContent = label || 'Thinking…';
+      typingEl.style.display = 'flex';
+      typingEl.setAttribute('aria-hidden', 'false');
+      if (statusEl) {
+        typingTimers.push(setTimeout(function () { statusEl.textContent = 'Still working on it…'; }, 6000));
+        typingTimers.push(setTimeout(function () { statusEl.textContent = 'Taking a bit longer, the AI is busy…'; }, 14000));
+      }
+      scrollBottom();
+    } else {
+      typingEl.style.display = 'none';
+      typingEl.setAttribute('aria-hidden', 'true');
+    }
+  }
+  function statusLabelFor(text) {
+    var t = (text || '').toLowerCase();
+    if (/order|track|status|refund|cancel|payment|deliver/.test(t)) return 'Checking your orders…';
+    if (/open|hours|timing|close|phone|address/.test(t)) return 'Looking up the restaurant…';
+    if (/hungry|craving|recommend|suggest|food|dish|biryani|pizza|burger|eat|veg|spicy|sweet/.test(t)) return 'Searching dishes for you…';
+    return 'Thinking…';
+  }
+  function appendSources(list) {
+    if (!list || !list.length) return;
+    var note = document.createElement('div');
+    note.className = 'foi-sources';
+    note.textContent = 'Based on: ' + list.join(', ');
+    msgContainer.insertBefore(note, typingEl);
+    scrollBottom();
   }
   function scrollBottom() {
     requestAnimationFrame(function () { msgContainer.scrollTop = msgContainer.scrollHeight; });
@@ -767,7 +808,7 @@
      PHASE 2 — FOOD ITEM GENERATOR
   ══════════════════════════════════════════════════════════════ */
   function triggerFoodItemGenerator(prompt) {
-    setTyping(true);
+    setTyping(true, 'Writing your menu item…');
     sendBtn.disabled = true;
 
     fetch('/ai/generate-food-item/', {
@@ -803,7 +844,7 @@
        • success:true, has data      → summary + table
   ══════════════════════════════════════════════════════════════ */
   function triggerPriceComparison() {
-    setTyping(true);
+    setTyping(true, 'Comparing prices with other restaurants…');
     sendBtn.disabled = true;
 
     fetch('/ai/compare-pricing/', {
@@ -1878,7 +1919,7 @@ function renderPostCardChips(savedTitle, savedCategory) {
   }
 
   function fetchRatedRecommendations(mood, veg, minRating) {
-    setTyping(true);
+    setTyping(true, 'Finding top-rated dishes…');
     sendBtn.disabled = true;
 
     var url = '/ai/recommend/by-ratings/?mood=' + encodeURIComponent(mood) +
@@ -2188,7 +2229,7 @@ function renderPostCardChips(savedTitle, savedCategory) {
      ORDER TRACKING
   ══════════════════════════════════════════════════════════════ */
   function triggerOrderTracking() {
-    setTyping(true);
+    setTyping(true, 'Checking your orders…');
     sendBtn.disabled = true;
 
     fetch('/ai/orders/', { method: 'GET' })
@@ -2288,7 +2329,7 @@ function renderPostCardChips(savedTitle, savedCategory) {
      SMART REORDER SUGGESTIONS
   ══════════════════════════════════════════════════════════════ */
   function triggerReorderSuggestions() {
-    setTyping(true);
+    setTyping(true, 'Looking at your past orders…');
     sendBtn.disabled = true;
 
     fetch('/ai/reorder/', { method: 'GET' })
@@ -2379,7 +2420,7 @@ function renderPostCardChips(savedTitle, savedCategory) {
      PHASE 5 — CUSTOMER FOOD RECOMMENDATIONS
   ══════════════════════════════════════════════════════════════ */
   function triggerFoodRecommendations(message) {
-    setTyping(true);
+    setTyping(true, 'Searching dishes for you…');
     sendBtn.disabled = true;
 
     fetch('/ai/recommend/?q=' + encodeURIComponent(message), {
@@ -2502,7 +2543,7 @@ function renderPostCardChips(savedTitle, savedCategory) {
      PHASE 6 — NEARBY RESTAURANT DISCOVERY
   ══════════════════════════════════════════════════════════════ */
   function triggerNearbyRestaurants() {
-    setTyping(true);
+    setTyping(true, 'Finding restaurants near you…');
     sendBtn.disabled = true;
 
     fetch('/ai/nearby/', { method: 'GET' })
@@ -2595,4 +2636,4 @@ function renderPostCardChips(savedTitle, savedCategory) {
   }
   init();
 
-}());
+}());

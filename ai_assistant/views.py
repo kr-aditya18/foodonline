@@ -82,72 +82,110 @@ def chat_api(request):
         body = json.loads(request.body)
     except (json.JSONDecodeError, ValueError):
         return JsonResponse({'success': False, 'error': 'Invalid JSON'}, status=400)
+    if not isinstance(body, dict):
+        return JsonResponse({'success': False, 'error': 'Invalid JSON'}, status=400)
 
-    user_message = body.get('message', '').strip()
-    client_key   = body.get('session_key', '')
+    from django.conf import settings as dj_settings
+    from . import assistant
+    from .utils import check_rate_limit
 
+    raw_message = body.get('message', '')
+    if not isinstance(raw_message, str):
+        return JsonResponse({'success': False, 'error': 'Invalid message'}, status=400)
+    client_key = body.get('session_key', '')
+    if not isinstance(client_key, str):
+        client_key = ''
+    client_key = client_key[:64]
+
+    user_message = assistant.sanitize_user_text(raw_message)
     if not user_message:
         return JsonResponse({'success': False, 'error': 'Message cannot be empty'}, status=400)
-
-    if len(user_message) > 1000:
+    if len(raw_message.strip()) > assistant.MAX_INPUT:
         return JsonResponse({'success': False, 'error': 'Message too long (max 1000 chars)'}, status=400)
 
     user = request.user
     role = get_user_role(user)
     ip   = get_client_ip(request)
 
-    # ── Rate limiting (Phase 10) ────────────────────────────
-    from .utils import check_rate_limit
+    # ── Kill switch ─────────────────────────────────────────
+    if not getattr(dj_settings, 'AI_ENABLED', True):
+        return JsonResponse({'success': True, 'reply': assistant.DISABLED_REPLY,
+                             'session_key': client_key, 'role': role})
+
+    # ── Rate limiting ───────────────────────────────────────
     allowed, rate_msg = check_rate_limit(user=user, ip=ip)
     if not allowed:
         return JsonResponse({'success': False, 'error': rate_msg, 'rate_limited': True}, status=429)
 
-    # ── Authenticated user ──────────────────────────────────
+    # ── Session ─────────────────────────────────────────────
+    session = None
     if user.is_authenticated:
         session = _get_or_create_session(user, role, client_key)
+        session_key = session.session_key
+    else:
+        session_key = client_key or generate_session_key()
 
-        ChatMessage.objects.create(session=session, role='user', content=user_message)
+    # ── Guardrail: prompt-injection attempts never reach the model ──
+    if assistant.looks_like_injection(user_message):
+        log_interaction(user=user, role=role, ip=ip, feature='chat', session_key=session_key,
+                        user_message=user_message, ai_reply='[blocked: injection pattern]',
+                        success=False, error_message='blocked_injection')
+        reply = assistant.INJECTION_REPLY
+        if session:
+            ChatMessage.objects.create(session=session, role='user', content=user_message)
+            ChatMessage.objects.create(session=session, role='assistant', content=reply)
+        return JsonResponse({'success': True, 'reply': reply, 'session_key': session_key, 'role': role})
 
-        history = build_message_history(session)
-        result  = call_openrouter(
-            history, role=role,
-            user=user, ip=ip, session_key=session.session_key,
-            feature='chat', user_message=user_message,
-        )
-        ai_reply = result['reply']
-
-        ChatMessage.objects.create(session=session, role='assistant', content=ai_reply)
-
-        return JsonResponse({
-            'success':     True,
-            'reply':       ai_reply,
-            'session_key': session.session_key,
-            'role':        role,
-        })
-
-    # ── Guest user (no DB session) ──────────────────────────
-    result    = call_openrouter(
-        [{"role": "user", "content": user_message}], role='guest',
-        ip=ip, feature='chat', user_message=user_message,
-    )
-    ai_reply  = result['reply']
-    guest_key = client_key or generate_session_key()
-
+    # ── Ground the answer in the user's own data ────────────
     try:
-        GuestChatLog.objects.create(
-            session_key     = guest_key,
-            user_message    = user_message[:500],
-            assistant_reply = ai_reply[:500],
-            ip_address      = get_client_ip(request),
+        g = assistant.build_grounding(user, role, user_message)
+    except Exception as exc:
+        logger.warning(f"[chat] grounding failed: {exc}")
+        g = {'addendum': '', 'fallback': '', 'topics': set(), 'used': [], 'direct': ''}
+
+    if session:
+        ChatMessage.objects.create(session=session, role='user', content=user_message)
+        history = build_message_history(session)
+    else:
+        history = [{"role": "user", "content": user_message}]
+
+    if g['direct']:
+        # Exact answer straight from the database: no model, no guessing, instant.
+        ai_reply = g['direct']
+        log_interaction(user=user, role=role, ip=ip, feature='order_track', session_key=session_key,
+                        user_message=user_message, ai_reply=ai_reply, model_used='direct', success=True)
+    else:
+        result = call_openrouter(
+            history, role=role,
+            user=user, ip=ip, session_key=session_key,
+            feature='chat', user_message=user_message,
+            extra_system=g['addendum'], task='quality', temperature=0.3,
         )
-    except Exception as e:
-        logger.warning(f"Guest log failed: {e}")
+        if result['success']:
+            ai_reply = assistant.postprocess_reply(result['reply'])
+            ai_reply, _blocked = assistant.enforce_grounding(
+                ai_reply, g['addendum'] + ' ' + user_message, g['fallback'])
+        else:
+            # Every model failed: still answer from the facts we already have.
+            ai_reply = assistant.postprocess_reply(g['fallback']) if g['fallback'] else assistant.GENERIC_FALLBACK
+
+    if session:
+        ChatMessage.objects.create(session=session, role='assistant', content=ai_reply)
+    else:
+        try:
+            GuestChatLog.objects.create(
+                session_key=session_key, user_message=user_message[:500],
+                assistant_reply=ai_reply[:500], ip_address=ip,
+            )
+        except Exception as e:
+            logger.warning(f"Guest log failed: {e}")
 
     return JsonResponse({
         'success':     True,
         'reply':       ai_reply,
-        'session_key': guest_key,
-        'role':        'guest',
+        'session_key': session_key,
+        'role':        role,
+        'sources':     g['used'],
     })
 
 
@@ -226,6 +264,81 @@ def _get_or_create_session(user, role, session_key=''):
     )
 
 
+# ──────────────────────────────────────────────────────────────
+# SAFE REMOTE IMAGE FETCH (SSRF protection)
+# ──────────────────────────────────────────────────────────────
+
+MAX_REMOTE_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_REDIRECTS = 3
+
+
+def _is_real_image(data):
+    try:
+        from io import BytesIO
+        from PIL import Image
+        Image.open(BytesIO(data)).verify()
+        return True
+    except Exception:
+        return False
+
+
+def _host_is_public(hostname):
+    """True only if every address the host resolves to is a public IP."""
+    import ipaddress
+    import socket
+    try:
+        infos = socket.getaddrinfo(hostname, None)
+    except socket.gaierror:
+        return False
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if (ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+            return False
+    return bool(infos)
+
+
+def safe_fetch_image(url):
+    """
+    Download an image from a vendor-supplied URL safely.
+    https only, public IPs only (blocks localhost, private ranges and the
+    cloud metadata address), manual redirects re-checked, size capped,
+    bytes verified as a real image. Returns bytes or None.
+    """
+    import requests
+    from urllib.parse import urlparse, urljoin
+
+    current = url
+    for _ in range(MAX_REDIRECTS + 1):
+        parsed = urlparse(current)
+        if parsed.scheme != 'https' or not parsed.hostname:
+            return None
+        if not _host_is_public(parsed.hostname):
+            return None
+        try:
+            resp = requests.get(
+                current, timeout=10, stream=True, allow_redirects=False,
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+        except requests.RequestException:
+            return None
+        if resp.is_redirect or resp.status_code in (301, 302, 303, 307, 308):
+            current = urljoin(current, resp.headers.get('Location', ''))
+            resp.close()
+            continue
+        if resp.status_code != 200:
+            resp.close()
+            return None
+        data = b''
+        for chunk in resp.iter_content(65536):
+            data += chunk
+            if len(data) > MAX_REMOTE_IMAGE_BYTES:
+                resp.close()
+                return None
+        return data if _is_real_image(data) else None
+    return None
+
+
 def _save_image_to_food_item(food_item, image_url, slug):
     """
     Saves an image to a FoodItem regardless of whether it is:
@@ -248,7 +361,11 @@ def _save_image_to_food_item(food_item, image_url, slug):
 
             mime     = match.group(1)                        # e.g. image/jpeg
             raw_b64  = match.group(2).strip()
+            if len(raw_b64) > MAX_REMOTE_IMAGE_BYTES * 4 // 3 + 16:
+                return False
             img_data = base64.b64decode(raw_b64)
+            if not _is_real_image(img_data):
+                return False
 
             # Derive a sensible extension from the MIME type
             ext_map  = {'image/jpeg': 'jpg', 'image/png': 'png',
@@ -261,13 +378,9 @@ def _save_image_to_food_item(food_item, image_url, slug):
             return True
 
         # ── Remote URL (AI-generated via Pollinations / Foodish) ──────
-        import urllib.request
-        req = urllib.request.Request(
-            image_url,
-            headers={"User-Agent": "Mozilla/5.0"}
-        )
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            img_data = resp.read()
+        img_data = safe_fetch_image(image_url)
+        if img_data is None:
+            return False
 
         filename = f"{slug}.jpg"
         food_item.image.save(filename, ContentFile(img_data), save=True)

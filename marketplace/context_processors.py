@@ -1,4 +1,6 @@
 # context processors is used when we want global context for html pages for ex - if navbar is present in all pages and somehow we have cart which should be there in all pages then context_processors is needed
+from decimal import Decimal
+from django.db.models import Sum
 from .models import Cart,Tax
 from menu.models import FoodItem
 
@@ -6,12 +8,8 @@ def get_cart_counter(request):
     cart_count = 0
     if request.user.is_authenticated:
         try:
-            cart_items = Cart.objects.filter(user = request.user)
-            if cart_items:
-                for cart_item in cart_items:
-                    cart_count += cart_item.quantity
-            else:
-                cart_count = 0
+            cart_count = Cart.objects.filter(user = request.user).aggregate(
+                total=Sum('quantity'))['total'] or 0
         except:
             cart_count = 0
     return dict(cart_count = cart_count)
@@ -19,25 +17,24 @@ def get_cart_counter(request):
 
 # price calculation
 def get_cart_amounts(request):
-    subtotal = 0
-    tax = 0
-    grand_total = 0
+    subtotal = Decimal('0')
+    tax = Decimal('0')
+    grand_total = Decimal('0')
     tax_dict = {}
     if request.user.is_authenticated:
-        cart_items = Cart.objects.filter(user = request.user)
-        
+        cart_items = Cart.objects.filter(user = request.user).select_related('fooditems')
+
         for item in cart_items:
-            fooditem = FoodItem.objects.get(pk = item.fooditems.id)
-            subtotal += (fooditem.price * item.quantity)
+            subtotal += (item.fooditems.price * item.quantity)
         
         get_tax = Tax.objects.filter(is_active = True)
         for i in get_tax:
             tax_type = i.tax_type
             tax_percentage = i.tax_percentage
-            tax_ammount = round((tax_percentage * subtotal) / 100, 2)
+            tax_ammount = ((tax_percentage * subtotal) / 100).quantize(Decimal('0.01'))
             tax_dict.update({tax_type: {str(tax_percentage) : tax_ammount}})
         
-        tax = 0
+        tax = Decimal('0')
         for key in tax_dict.values():
             for x in key.values():
                 tax = tax + x 
