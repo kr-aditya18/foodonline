@@ -3,6 +3,29 @@ from django.utils import timezone
 from .models import OpeningHour
 
 
+def vendors_by_distance(queryset, lat, lng, radius_km=None):
+    """
+    Annotate vendors with PostGIS distance from (lat, lng) and sort nearest first.
+    Sets `distance_km` on each returned vendor. Vendors without a stored
+    location are skipped. Returns a list.
+    """
+    from django.contrib.gis.db.models.functions import Distance
+    from django.contrib.gis.geos import Point
+    from django.contrib.gis.measure import D
+
+    point = Point(float(lng), float(lat), srid=4326)
+    qs = (queryset
+          .filter(user_profile__location__isnull=False)
+          .annotate(distance=Distance('user_profile__location', point)))
+    if radius_km is not None:
+        qs = qs.filter(distance__lte=D(km=radius_km))
+    result = []
+    for vendor in qs.order_by('distance'):
+        vendor.distance_km = round(vendor.distance.km, 2)
+        result.append(vendor)
+    return result
+
+
 def is_open_now(vendor):
     """
     Returns True if the vendor is currently open.

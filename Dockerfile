@@ -12,8 +12,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libgeos-dev \
         libproj-dev \
     && rm -rf /var/lib/apt/lists/* \
-    && ln -sf "$(find /usr/lib -name 'libgdal.so*' | grep -v python | head -1)" /usr/lib/libgdal.so \
-    && ln -sf "$(find /usr/lib -name 'libgeos_c.so*' | head -1)" /usr/lib/libgeos_c.so
+    && ln -sf "$(ldconfig -p | awk '/^[[:space:]]*libgdal\.so\.[0-9]+[[:space:]]/{print $NF; exit}')" /usr/lib/libgdal.so \
+    && ln -sf "$(ldconfig -p | awk '/^[[:space:]]*libgeos_c\.so\.[0-9]+[[:space:]]/{print $NF; exit}')" /usr/lib/libgeos_c.so \
+    && test -e /usr/lib/libgdal.so && test -e /usr/lib/libgeos_c.so
 
 WORKDIR /app
 
