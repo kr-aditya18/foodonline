@@ -41,3 +41,8 @@ urlpatterns = [
     path('orders/', include('orders.urls')),
     path('demo/checkout/', include('orders.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+if getattr(settings, 'SERVE_MEDIA_LOCALLY', False):
+    from django.urls import re_path
+    from django.views.static import serve as _serve_media
+    urlpatterns += [re_path(r'^media/(?P<path>.*)$', _serve_media, {'document_root': settings.MEDIA_ROOT})]
