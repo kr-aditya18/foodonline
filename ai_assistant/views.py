@@ -136,6 +136,13 @@ def chat_api(request):
             ChatMessage.objects.create(session=session, role='assistant', content=reply)
         return JsonResponse({'success': True, 'reply': reply, 'session_key': session_key, 'role': role})
 
+    # ── Role-aware agent (food finder, support, vendor tools) ──
+    if role in ('customer', 'vendor'):
+        from . import agent
+        agent_out = agent.handle(request, user, role, user_message, {'location': body.get('location')})
+        if agent_out:
+            return _agent_response(request, user, role, session, session_key, ip, user_message, agent_out)
+
     # ── Ground the answer in the user's own data ────────────
     try:
         g = assistant.build_grounding(user, role, user_message)
@@ -196,6 +203,8 @@ def chat_api(request):
 @require_POST
 def clear_session(request):
     """Mark a session inactive so the user starts fresh."""
+    request.session.pop('foi_agent', None)
+    request.session.pop('foi_agent_actions', None)
     if not request.user.is_authenticated:
         return JsonResponse({'success': True})
 
@@ -1220,3 +1229,39 @@ def proactive_nudge_view(request):
 
     message = get_proactive_nudge(request.user)
     return JsonResponse({'success': True, 'message': message})
+
+def _agent_response(request, user, role, session, session_key, ip, user_message, out):
+    if session:
+        ChatMessage.objects.create(session=session, role='user', content=user_message)
+        ChatMessage.objects.create(session=session, role='assistant', content=out['reply'][:4000])
+    log_interaction(user=user, role=role, ip=ip, feature='agent', session_key=session_key,
+                    user_message=user_message, ai_reply=out['reply'], model_used='agent', success=True)
+    return JsonResponse({
+        'success': True, 'reply': out['reply'], 'session_key': session_key, 'role': role,
+        'cards': out['cards'], 'quick_replies': out['quick_replies'], 'actions': out['actions'],
+        'in_flow': out['in_flow'], 'sources': out['sources'],
+    })
+
+
+@require_POST
+def agent_action(request):
+    """Run one action the agent offered earlier in this session (button tap)."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'success': False, 'error': 'Please log in.'}, status=401)
+    try:
+        body = json.loads(request.body)
+        token = body.get('token', '')
+        if not isinstance(token, str) or len(token) > 64:
+            raise ValueError
+    except (json.JSONDecodeError, ValueError, AttributeError):
+        return JsonResponse({'success': False, 'error': 'Invalid request'}, status=400)
+    from . import agent
+    from .utils import check_rate_limit
+    ip = get_client_ip(request)
+    allowed, rate_msg = check_rate_limit(user=request.user, ip=ip)
+    if not allowed:
+        return JsonResponse({'success': False, 'error': rate_msg, 'rate_limited': True}, status=429)
+    role = get_user_role(request.user)
+    out = agent.run_action(request, request.user, role, token)
+    return JsonResponse({'success': True, 'reply': out['reply'], 'cards': out['cards'],
+                         'quick_replies': out['quick_replies'], 'actions': out['actions'], 'role': role})

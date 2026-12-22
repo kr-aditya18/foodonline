@@ -260,6 +260,8 @@ def checkout(request):
         'pin_code'   : user_profile.pincode,
     }
 
+    saved = request.session.pop('billing_data', None) or {}
+    default_values.update({k: v for k, v in saved.items() if v and k != 'payment_method'})
     form = OrderForm(initial=default_values)
     cart_amounts = get_cart_amounts(request)
 
@@ -269,5 +271,6 @@ def checkout(request):
         'subtotal'    : cart_amounts['subtotal'],
         'tax_dict'    : cart_amounts['tax_dict'],
         'grand_total' : cart_amounts['grand_total'],
+        'selected_payment': saved.get('payment_method', ''),
     }
     return render(request, 'marketplace/checkout.html', context)

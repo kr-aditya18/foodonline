@@ -519,6 +519,233 @@
     ];
     return SIGNALS.some(function (kw) { return lower.indexOf(kw) !== -1; });
   }
+
+  /* ══════════════════════════════════════════════════════════════
+     AGENT (role-aware, database-grounded)
+  ══════════════════════════════════════════════════════════════ */
+  var agentInFlow = false;
+  var agentFoodShown = false;
+  var FOLLOWUP_RE = /\b(different|more|another|else|cheaper|cheap|rated|options|veg|non veg|vegan|under|below)\b/i;
+  var pendingLocation = null;
+  var AGENT_ACTION_URL = CHAT_API_URL.replace(/chat\/?$/, 'agent/action/');
+  var SUPPORT_RE = /\b(cancel|refund|money back|complain|complaint|wrong (item|order|food)|missing|not delivered|late|delay|cold|tickets?|charged twice|damaged)\b/i;
+  var VENDOR_AGENT_RE = /\b(pending|new orders?|today'?s orders?|accept|sales|revenue|earn(ing|ings)?|sold out|out of stock|available again|back in stock|complaints?|tickets?|my menu|menu summary)\b/i;
+
+  function takeLocation() { var l = pendingLocation; pendingLocation = null; return l; }
+
+  function agentRoute(text) {
+    var lower = text.toLowerCase();
+    if (currentRole === 'customer') {
+      if (SUPPORT_RE.test(lower)) return true;
+      var other = isReviewRequest(text) || isOrderTrackRequest(text) || isReorderRequest(text) || isNearbyRequest(text);
+      if (other) return false;
+      if (agentFoodShown && FOLLOWUP_RE.test(lower)) return true;
+      return isMoodRatingRequest(text) || isFoodRecommendRequest(text);
+    }
+    if (currentRole === 'vendor') return VENDOR_AGENT_RE.test(lower);
+    return false;
+  }
+
+  function renderAgentExtras(data) {
+    var any = false;
+    if (data.cards && data.cards.items && data.cards.items.length) {
+      if (data.cards.type === 'food') { appendFoodCarousel(data.cards.items); agentFoodShown = true; }
+      else if (data.cards.type === 'vendor_orders') appendVendorOrderCards(data.cards.items);
+      any = true;
+    }
+    if (data.actions && data.actions.length) { appendActionButtons(data.actions); any = true; }
+    if (data.quick_replies && data.quick_replies.length) { renderQuickReplies(data.quick_replies); any = true; }
+    return any;
+  }
+
+  function renderQuickReplies(list) {
+    suggsEl.innerHTML = '';
+    suggsEl.style.display = 'flex';
+    list.forEach(function (q) {
+      var btn = document.createElement('button');
+      btn.className = 'foi-chip';
+      btn.textContent = q.label;
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (q.action === 'geolocate') { requestGeolocation(); return; }
+        suggsEl.innerHTML = '';
+        sendMessage(q.text || q.label);
+      });
+      suggsEl.appendChild(btn);
+    });
+    scrollBottom();
+  }
+
+  function requestGeolocation() {
+    if (!navigator.geolocation) {
+      appendMessage('bot', "Your browser can't share a location. Tap \"Use my saved address\" or Skip.");
+      return;
+    }
+    appendMessage('user', '📍 Use my current location');
+    setTyping(true, 'Getting your location…');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      setTyping(false);
+      pendingLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      sendMessageQuiet('use my current location');
+    }, function () {
+      setTyping(false);
+      appendMessage('bot', "I couldn't get your location (permission denied). You can use your saved address or skip.");
+    }, { timeout: 10000, maximumAge: 300000 });
+  }
+
+  function sendMessageQuiet(text) {
+    /* send without echoing a second user bubble */
+    var prev = appendMessage;
+    var skipped = false;
+    appendMessage = function (role, t) { if (!skipped && role === 'user') { skipped = true; return; } prev(role, t); };
+    try { sendMessage(text); } finally { appendMessage = prev; }
+  }
+
+  function agentPost(token, done) {
+    fetch(AGENT_ACTION_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+      body: JSON.stringify({ token: token }),
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      appendMessage('bot', data.reply || data.error || 'Done.');
+      renderAgentExtras(data);
+      if (done) done(data);
+    })
+    .catch(function () { appendMessage('bot', '⚠️ Connection error. Nothing was changed.'); });
+  }
+
+  function appendActionButtons(actions) {
+    var box = document.createElement('div');
+    box.className = 'foi-agent-actions';
+    actions.forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'foi-agent-btn' + (a.dismiss ? ' foi-agent-btn--ghost' : '');
+      b.textContent = a.label;
+      b.addEventListener('click', function () {
+        if (a.dismiss) { box.remove(); agentInFlow = false; return; }
+        box.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+        agentInFlow = false;
+        agentPost(a.token, function () { box.remove(); });
+      });
+      box.appendChild(b);
+    });
+    msgContainer.insertBefore(box, typingEl);
+    scrollBottom();
+  }
+
+  function appendVendorOrderCards(items) {
+    var wrap = document.createElement('div');
+    wrap.className = 'foi-vo-list';
+    items.forEach(function (o) {
+      var card = document.createElement('div');
+      card.className = 'foi-vo-card';
+      card.innerHTML =
+        '<div class="foi-vo-head"><strong>' + escHtml(o.order_number) + '</strong>' +
+        '<span class="foi-vo-status">' + escHtml(o.status) + '</span></div>' +
+        '<div class="foi-vo-line">👤 ' + escHtml(o.customer) + (o.phone ? ' · ' + escHtml(o.phone) : '') + '</div>' +
+        '<div class="foi-vo-line">' + escHtml(o.summary || '') + '</div>' +
+        '<div class="foi-vo-line foi-vo-muted">' + escHtml(o.placed) + (o.total ? ' · ₹' + Number(o.total).toFixed(0) : '') + '</div>';
+      var acts = document.createElement('div');
+      acts.className = 'foi-agent-actions foi-agent-actions--tight';
+      (o.actions || []).forEach(function (a) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'foi-agent-btn' + (/reject/i.test(a.label) ? ' foi-agent-btn--ghost' : '');
+        b.textContent = a.label;
+        b.addEventListener('click', function () {
+          acts.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+          agentPost(a.token, function () { acts.innerHTML = '<em class="foi-vo-muted">Updated</em>'; });
+        });
+        acts.appendChild(b);
+      });
+      card.appendChild(acts);
+      wrap.appendChild(card);
+    });
+    msgContainer.insertBefore(wrap, typingEl);
+    scrollBottom();
+  }
+
+  function appendFoodCarousel(items) {
+    var idx = 0;
+    var wrap = document.createElement('div');
+    wrap.className = 'foi-fc';
+    wrap.innerHTML =
+      '<div class="foi-fc-stage"></div>' +
+      '<div class="foi-fc-nav">' +
+      '<button type="button" class="foi-fc-arrow foi-fc-prev" aria-label="Previous">◀</button>' +
+      '<span class="foi-fc-count"></span>' +
+      '<button type="button" class="foi-fc-arrow foi-fc-next" aria-label="Next">▶</button></div>';
+    var stage = wrap.querySelector('.foi-fc-stage');
+    var count = wrap.querySelector('.foi-fc-count');
+    var added = {};
+
+    function draw() {
+      var it = items[idx];
+      var img = it.image_url
+        ? '<img class="foi-fc-img" src="' + escHtml(it.image_url) + '" alt="' + escHtml(it.title) + '" onerror="this.style.display=\'none\'" />'
+        : '<div class="foi-fc-ph">🍽️</div>';
+      var rating = it.rating
+        ? renderStarHtml(it.rating) + ' <span class="foi-fc-muted">(' + it.reviews + ')</span>'
+        : '<span class="foi-fc-new">New · no ratings yet</span>';
+      var dist = it.distance_km !== null && it.distance_km !== undefined ? '<span>📍 ' + it.distance_km + ' km</span>' : '';
+      stage.innerHTML =
+        '<div class="foi-fc-card">' +
+        '<div class="foi-fc-imgwrap">' + img + '<span class="foi-fc-tag foi-fc-tag--' + (it.tag === 'Top rated' ? 'top' : it.tag === 'New' ? 'new' : 'rated') + '">' + escHtml(it.tag) + '</span></div>' +
+        '<div class="foi-fc-body">' +
+        '<div class="foi-fc-title">' + escHtml(it.title) + '</div>' +
+        '<div class="foi-fc-vendor">🏪 ' + escHtml(it.vendor) + (it.open ? '' : ' <span class="foi-fc-closed">Closed now</span>') + '</div>' +
+        '<div class="foi-fc-row"><span class="foi-fc-price">₹' + Number(it.price).toFixed(0) + '</span>' + dist + '</div>' +
+        '<div class="foi-fc-rating">' + rating + '</div>' +
+        '<div class="foi-fc-reason">' + escHtml(it.reason) + '</div>' +
+        '</div>' +
+        '<div class="foi-fc-foot">' +
+        '<a class="foi-fc-btn foi-fc-btn--ghost" target="_blank" rel="noopener" href="/marketplace/' + encodeURIComponent(it.vendor_slug) + '/">Menu</a>' +
+        '<button type="button" class="foi-fc-btn foi-fc-btn--ghost foi-fc-add"' + (it.open ? '' : ' disabled') + '>' + (added[it.id] ? '✓ In cart' : '🛒 Add') + '</button>' +
+        '<button type="button" class="foi-fc-btn foi-fc-btn--primary foi-fc-order"' + (it.open ? '' : ' disabled') + '>Order now →</button>' +
+        '</div></div>';
+      count.textContent = (idx + 1) + ' / ' + items.length;
+      wrap.querySelector('.foi-fc-prev').disabled = idx === 0;
+      wrap.querySelector('.foi-fc-next').disabled = idx === items.length - 1;
+      stage.querySelector('.foi-fc-add').addEventListener('click', function () { addItem(it, this, false); });
+      stage.querySelector('.foi-fc-order').addEventListener('click', function () { addItem(it, this, true); });
+    }
+
+    function addItem(it, btn, thenCheckout) {
+      if (!IS_AUTH) { appendMessage('bot', '🔐 Please log in to order.'); return; }
+      if (added[it.id]) { if (thenCheckout) window.location.href = '/checkout/'; return; }
+      btn.disabled = true;
+      var old = btn.textContent;
+      btn.textContent = '⏳';
+      fetch('/marketplace/add_to_cart/' + it.id + '/', {
+        method: 'GET',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRFToken': getCookie('csrftoken') },
+      })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.status === 'success') {
+          added[it.id] = true;
+          var counter = document.querySelector('.cart_counter');
+          if (counter && data.cart_counter) counter.textContent = data.cart_counter['cart_count'] || 0;
+          if (thenCheckout) { window.location.href = '/checkout/'; return; }
+          draw();
+        } else {
+          btn.disabled = false; btn.textContent = old;
+          appendMessage('bot', '⚠️ ' + (data.message || (data.status === 'restaurant_closed' ? 'This restaurant is closed right now.' : 'Could not add to cart.')));
+        }
+      })
+      .catch(function () { btn.disabled = false; btn.textContent = old; appendMessage('bot', '❌ Connection error. Please try again.'); });
+    }
+
+    wrap.querySelector('.foi-fc-prev').addEventListener('click', function () { if (idx > 0) { idx--; draw(); } });
+    wrap.querySelector('.foi-fc-next').addEventListener('click', function () { if (idx < items.length - 1) { idx++; draw(); } });
+    draw();
+    msgContainer.insertBefore(wrap, typingEl);
+    scrollBottom();
+  }
+
   /* ══════════════════════════════════════════════════════════════
      SEND MESSAGE
   ══════════════════════════════════════════════════════════════ */
@@ -526,61 +753,65 @@
     var text = (overrideText !== undefined ? overrideText : inputEl.value).trim();
     if (!text || isTyping) return;
 
-    if (currentRole === 'customer' && isReviewRequest(text)) {
-      inputEl.value = ''; inputEl.style.height = 'auto';
-      appendMessage('user', text);
-      suggsEl.style.display = 'none';
-      triggerReviewFlow();
-      return;
-    }
-    if (currentRole === 'customer' && isMoodRatingRequest(text)) {
-      inputEl.value = ''; inputEl.style.height = 'auto';
-      appendMessage('user', text);
-      suggsEl.style.display = 'none';
-      triggerMoodRatingFlow(text);
-      return;
-    }
-    if (currentRole === 'vendor' && isCompareRequest(text)) {
-      inputEl.value = ''; inputEl.style.height = 'auto';
-      appendMessage('user', text);
-      suggsEl.style.display = 'none';
-      triggerPriceComparison();
-      return;
-    }
-    if (currentRole === 'customer' && isOrderTrackRequest(text)) {
-      inputEl.value = ''; inputEl.style.height = 'auto';
-      appendMessage('user', text);
-      suggsEl.style.display = 'none';
-      triggerOrderTracking();
-      return;
-    }
-    if (currentRole === 'customer' && isReorderRequest(text)) {
-      inputEl.value = ''; inputEl.style.height = 'auto';
-      appendMessage('user', text);
-      suggsEl.style.display = 'none';
-      triggerReorderSuggestions();
-      return;
-    }
-    if (isNearbyRequest(text)) {
-      inputEl.value = ''; inputEl.style.height = 'auto';
-      appendMessage('user', text);
-      suggsEl.style.display = 'none';
-      triggerNearbyRestaurants();
-      return;
-    }
-    if (currentRole === 'customer' && isFoodRecommendRequest(text)) {
-      inputEl.value = ''; inputEl.style.height = 'auto';
-      appendMessage('user', text);
-      suggsEl.style.display = 'none';
-      triggerFoodRecommendations(text);
-      return;
-    }
-    if (currentRole === 'vendor' && isFoodGenRequest(text)) {
-      inputEl.value = ''; inputEl.style.height = 'auto';
-      appendMessage('user', text);
-      suggsEl.style.display = 'none';
-      triggerFoodItemGenerator(text);
-      return;
+    var useServer = agentInFlow || agentRoute(text);
+    if (!useServer) {
+      if (currentRole === 'customer' && isReviewRequest(text)) {
+        inputEl.value = ''; inputEl.style.height = 'auto';
+        appendMessage('user', text);
+        suggsEl.style.display = 'none';
+        triggerReviewFlow();
+        return;
+      }
+      if (currentRole === 'customer' && isMoodRatingRequest(text)) {
+        inputEl.value = ''; inputEl.style.height = 'auto';
+        appendMessage('user', text);
+        suggsEl.style.display = 'none';
+        triggerMoodRatingFlow(text);
+        return;
+      }
+      if (currentRole === 'vendor' && isCompareRequest(text)) {
+        inputEl.value = ''; inputEl.style.height = 'auto';
+        appendMessage('user', text);
+        suggsEl.style.display = 'none';
+        triggerPriceComparison();
+        return;
+      }
+      if (currentRole === 'customer' && isOrderTrackRequest(text)) {
+        inputEl.value = ''; inputEl.style.height = 'auto';
+        appendMessage('user', text);
+        suggsEl.style.display = 'none';
+        triggerOrderTracking();
+        return;
+      }
+      if (currentRole === 'customer' && isReorderRequest(text)) {
+        inputEl.value = ''; inputEl.style.height = 'auto';
+        appendMessage('user', text);
+        suggsEl.style.display = 'none';
+        triggerReorderSuggestions();
+        return;
+      }
+      if (isNearbyRequest(text)) {
+        inputEl.value = ''; inputEl.style.height = 'auto';
+        appendMessage('user', text);
+        suggsEl.style.display = 'none';
+        triggerNearbyRestaurants();
+        return;
+      }
+      if (currentRole === 'customer' && isFoodRecommendRequest(text)) {
+        inputEl.value = ''; inputEl.style.height = 'auto';
+        appendMessage('user', text);
+        suggsEl.style.display = 'none';
+        triggerFoodRecommendations(text);
+        return;
+      }
+      if (currentRole === 'vendor' && isFoodGenRequest(text)) {
+        inputEl.value = ''; inputEl.style.height = 'auto';
+        appendMessage('user', text);
+        suggsEl.style.display = 'none';
+        triggerFoodItemGenerator(text);
+        return;
+      }
+
     }
 
     appendMessage('user', text);
@@ -596,7 +827,7 @@
     fetch(CHAT_API_URL, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
-      body:    JSON.stringify({ message: text, session_key: sessionKey }),
+      body:    JSON.stringify({ message: text, session_key: sessionKey, location: takeLocation() }),
       signal:  aborter ? aborter.signal : undefined,
     })
     .then(function (r) { return r.json(); })
@@ -615,9 +846,11 @@
           sessionStorage.setItem('foi_session_key', sessionKey);
         }
         appendMessage('bot', data.reply);
+        agentInFlow = !!data.in_flow;
+        var hadExtras = renderAgentExtras(data);
         appendSources(data.sources);
         speakReply(data.reply);
-        showRoleChips();
+        if (!hadExtras) showRoleChips();
       } else {
         appendMessage('bot', '⚠️ Something went wrong. Please try again.');
       }
@@ -702,6 +935,7 @@
      CLEAR CHAT
   ══════════════════════════════════════════════════════════════ */
   function clearChat() {
+    agentInFlow = false; agentFoodShown = false; pendingLocation = null;
     if (!confirm('Start a new conversation?')) return;
     if (sessionKey) {
       fetch(CLEAR_API_URL, {

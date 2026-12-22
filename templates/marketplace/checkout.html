@@ -24,6 +24,17 @@
                                     <div class="menu-itam-list co-billing-form">
                                         <form id="checkout-form" action="{% url 'place_order' %}" method="POST">
                                             {% csrf_token %}
+                                            {% if form.errors %}
+                                            <div class="alert alert-danger" role="alert">
+                                                <strong>Please fix the following and try again:</strong>
+                                                <ul class="mb-0">
+                                                {% for field in form %}{% for error in field.errors %}
+                                                    <li>{{ field.label }}: {{ error }}</li>
+                                                {% endfor %}{% endfor %}
+                                                {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+                                                </ul>
+                                            </div>
+                                            {% endif %}
 
                                             <div class="row">
                                                 <div class="form-group col-md-6">
@@ -194,11 +205,11 @@
 
                                             <div class="payment-method co-payment-options">
                                                 <label for="paypal" class="co-pay-label">
-                                                    <input type="radio" id="paypal" name="payment_method" value="PayPal">
+                                                    <input type="radio" id="paypal" name="payment_method" value="PayPal"{% if selected_payment == 'PayPal' %} checked{% endif %}>
                                                     <img src="{% static 'images/paypal.png' %}" alt="PayPal" height="36">
                                                 </label>
                                                 <label for="razorpay" class="co-pay-label">
-                                                    <input type="radio" id="razorpay" name="payment_method" value="RazorPay">
+                                                    <input type="radio" id="razorpay" name="payment_method" value="RazorPay"{% if selected_payment == 'RazorPay' %} checked{% endif %}>
                                                     <img src="{% static 'images/razorpay_logo.png' %}" alt="Razorpay" height="36">
                                                 </label>
                                             </div>
