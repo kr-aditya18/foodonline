@@ -158,11 +158,17 @@ _missing_r2 = [
         ('R2_SECRET_ACCESS_KEY', R2_SECRET_ACCESS_KEY),
     ) if not value
 ]
-if _missing_r2:
-    # Never fall back to the container disk: it is wiped on every restart.
+# Without R2, uploads go to the container disk, which is wiped on every
+# restart. That is only acceptable for a demo, so it must be switched on
+# explicitly with ALLOW_LOCAL_MEDIA=1.
+SERVE_MEDIA_LOCALLY = False
+if _missing_r2 and _env('ALLOW_LOCAL_MEDIA') != '1':
     raise ImproperlyConfigured(
         'Cloudflare R2 is not configured: ' + ', '.join(_missing_r2)
+        + ' (or set ALLOW_LOCAL_MEDIA=1 for a temporary demo)'
     )
+if _missing_r2:
+    SERVE_MEDIA_LOCALLY = True
 
 STORAGES = {
     'default': {
@@ -228,3 +234,7 @@ LOGGING = {
         'django': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False},
     },
 }
+
+
+if SERVE_MEDIA_LOCALLY:
+    STORAGES['default'] = {'BACKEND': 'django.core.files.storage.FileSystemStorage'}
