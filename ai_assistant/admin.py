@@ -112,3 +112,13 @@ class RateLimitBucketAdmin(admin.ModelAdmin):
     ordering        = ('-count',)
 
     def has_add_permission(self, request): return False
+
+from .models import SupportTicket  # noqa: E402
+
+
+@admin.register(SupportTicket)
+class SupportTicketAdmin(admin.ModelAdmin):
+    list_display  = ('ticket_number', 'customer', 'order', 'vendor', 'category', 'status', 'created_at')
+    list_filter   = ('status', 'category')
+    search_fields = ('ticket_number', 'customer__email', 'order__order_number')
+    readonly_fields = ('ticket_number', 'created_at', 'updated_at')

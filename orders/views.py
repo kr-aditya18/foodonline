@@ -103,12 +103,17 @@ def place_order(request):
     if cart_items.count() <= 0:
         return redirect('marketplace')
 
-    if request.method == 'GET' and 'order_number' in request.session:
-        try:
-            old_order = Order.objects.get(
+    # Opening this URL directly (back button, refresh, typed address) must never
+    # show a second blank details form. Send the user to the one checkout page and
+    # pre-fill it from the pending order so nothing has to be typed again.
+    if request.method == 'GET':
+        old_order = None
+        if 'order_number' in request.session:
+            old_order = Order.objects.filter(
                 order_number=request.session['order_number'],
-                is_ordered=False
-            )
+                user=request.user, is_ordered=False,
+            ).first()
+        if old_order:
             request.session['billing_data'] = {
                 'first_name':     old_order.first_name,
                 'last_name':      old_order.last_name,
@@ -116,14 +121,12 @@ def place_order(request):
                 'email':          old_order.email,
                 'address':        old_order.address,
                 'country':        old_order.country,
+                'state':          old_order.state,
                 'city':           old_order.city,
                 'pin_code':       old_order.pin_code,
                 'payment_method': old_order.payment_method,
             }
-            old_order.delete()
-        except Order.DoesNotExist:
-            pass
-        del request.session['order_number']
+        return redirect('checkout')
 
     cart_amounts = get_cart_amounts(request)
     subtotal    = cart_amounts['subtotal']
@@ -134,6 +137,10 @@ def place_order(request):
     if request.method == 'POST':
         form = OrderForm(request.POST)
         if form.is_valid():
+            stale = request.session.pop('order_number', None)
+            if stale:
+                Order.objects.filter(order_number=stale, user=request.user,
+                                     is_ordered=False).delete()
             order                = Order()
             order.first_name     = form.cleaned_data['first_name']
             order.last_name      = form.cleaned_data['last_name']
@@ -172,16 +179,19 @@ def place_order(request):
                 'tax_dict':    tax_data,
             }
             return render(request, 'orders/place_order.html', context)
-        else:
-            pass
+        # Invalid details: go back to the SAME checkout page with the errors shown
+        # and everything the user typed still filled in.
+        return render(request, 'marketplace/checkout.html', {
+            'form':        form,
+            'cart_items':  cart_items,
+            'subtotal':    subtotal,
+            'tax_dict':    tax_data,
+            'grand_total': grand_total,
+            'form_errors': True,
+            'selected_payment': request.POST.get('payment_method', ''),
+        })
 
-    billing_data = request.session.pop('billing_data', {})
-    return render(request, 'orders/place_order.html', {
-        'billing_data': billing_data,
-        'subtotal':     subtotal,
-        'grand_total':  grand_total,
-        'tax_dict':     tax_data,
-    })
+    return redirect('checkout')
 
 
 # ─────────────────────────────────────────────
