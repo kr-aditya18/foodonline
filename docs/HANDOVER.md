@@ -128,6 +128,7 @@ Secrets go only into Render env vars or GitHub Actions Secrets (`RENDER_DEPLOY_H
 |---|---|
 | (earlier chat) | Repo audit, all code changes, CI green, pushed to `main`. Chat hit its limit. |
 | 2026-12-19 | Created this handover/tracker file. GitHub linked, repo cloned, env var list verified from code, `.env-sample` refreshed (was stale: Cloudinary and Brevo SMTP). Committed as docs/HANDOVER.md. |
+| 2026-12-23 | Fixed assistant photo uploads over about 1.8 MB failing with "Connection error" (Django 2.5 MB request limit, raised to 8 MB), which also left Reels empty. Branch `fix/review-photo-upload`, PR base `feat/aws-deployment`. Not yet deployed or tested on EC2. |
 
 ---
 
