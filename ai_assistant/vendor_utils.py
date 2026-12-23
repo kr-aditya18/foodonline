@@ -76,6 +76,18 @@ def get_market_price_hint(user_prompt):
         return ""
 
 
+def _parse_json_object(raw):
+    """Return the JSON object in a model reply, or None if there isn't a whole one."""
+    match = re.search(r"\{.*\}", raw, re.DOTALL)
+    if not match:
+        return None
+    try:
+        data = json.loads(match.group())
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def generate_food_item_structured(user_prompt, vendor_categories=None):
     """
     Ask the AI to generate a structured food menu item from a natural-language prompt.
@@ -115,29 +127,24 @@ Return ONLY the JSON object. No explanation, no markdown, no extra text."""
     ]
 
     from . import llm
-    result = llm.complete(full_messages, task='fast', max_tokens=500,
-                          temperature=0.2, json_mode=True)
-    if not result.ok:
-        raise ValueError("All models failed to generate food item.")
-    raw = result.text
-    logger.info(f"Food gen OK — {result.provider}/{result.model}")
-
-    # Strip markdown fences if a model misbehaves
-    raw = re.sub(r"```(?:json)?", "", raw).strip().strip("`").strip()
-
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError:
-        match = re.search(r"\{.*\}", raw, re.DOTALL)
-        if match:
-            data = json.loads(match.group())
-        else:
-            raise ValueError(f"AI returned non-JSON: {raw[:200]}")
-
     required = {"title", "description", "category", "price", "tags"}
-    missing  = required - data.keys()
-    if missing:
-        raise ValueError(f"AI response missing keys: {missing}")
+    problem = "no reply"
+
+    # Free models sometimes cut off or garble the JSON, so try twice.
+    for attempt in (1, 2):
+        result = llm.complete(full_messages, task='fast', max_tokens=1500,
+                              temperature=0.2, json_mode=True)
+        if not result.ok:
+            problem = f"all models failed ({result.error})"
+        else:
+            data = _parse_json_object(result.text)
+            if data is not None and required <= data.keys():
+                logger.info(f"Food gen OK — {result.provider}/{result.model}")
+                break
+            problem = f"unusable reply from {result.provider}/{result.model}: {result.text[:200]}"
+        logger.warning(f"Food gen attempt {attempt} failed: {problem}")
+    else:
+        raise ValueError(problem)
 
     try:
         data["price"] = float(str(data["price"]).replace("₹", "").replace(",", "").strip())

@@ -1058,7 +1058,7 @@
         appendMessage('bot', '✨ Here\'s your AI-generated menu item! Review and edit before saving:');
         appendFoodCard(data.item);
       } else {
-        appendMessage('bot', '❌ Couldn\'t generate item: ' + (data.error || 'Unknown error'));
+        appendMessage('bot', '❌ ' + (data.error || 'I couldn\'t create that dish just now. Please try again.'));
       }
     })
     .catch(function () {
