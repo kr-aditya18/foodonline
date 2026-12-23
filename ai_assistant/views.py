@@ -437,10 +437,13 @@ def generate_food_item_view(request):
     try:
         item = generate_food_item_structured(prompt, vendor_categories=categories)
         return JsonResponse({'success': True, 'item': item})
-    except ValueError as e:
-        return JsonResponse({'success': False, 'error': str(e)}, status=500)
-    except Exception as e:
-        return JsonResponse({'success': False, 'error': f'AI error: {str(e)}'}, status=500)
+    except Exception:
+        # Details go to the server log only, never to the chat.
+        logger.exception('Food item generation failed')
+        return JsonResponse({
+            'success': False,
+            'error': "I couldn't create that dish just now. Please try again in a moment.",
+        }, status=500)
 
 
 # ──────────────────────────────────────────────────────────────
@@ -530,8 +533,11 @@ def save_food_item_view(request):
         })
 
     except Exception as e:
-        logger.error(f"Save food item error: {e}")
-        return JsonResponse({'success': False, 'error': f'Save failed: {str(e)}'}, status=500)
+        logger.exception(f"Save food item error: {e}")
+        return JsonResponse({
+            'success': False,
+            'error': "I couldn't save this item just now. Please try again in a moment.",
+        }, status=500)
 
 
 # ──────────────────────────────────────────────────────────────
@@ -562,8 +568,11 @@ def compare_pricing_view(request):
     try:
         comparison_data = build_price_comparison_data(vendor)
     except Exception as e:
-        logger.error(f"Price comparison build error: {e}")
-        return JsonResponse({'success': False, 'error': f'Could not load your pricing data: {str(e)}'}, status=500)
+        logger.exception(f"Price comparison build error: {e}")
+        return JsonResponse({
+            'success': False,
+            'error': "I couldn't load your pricing data just now. Please try again in a moment.",
+        }, status=500)
 
     # ── No menu items yet ───────────────────────────────────────
     if not comparison_data.get('items'):
