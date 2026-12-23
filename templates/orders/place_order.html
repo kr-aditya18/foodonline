@@ -121,10 +121,25 @@
                                     </div>
                                         {% endfor %}
                                     {% endfor %}
+                                    {% if order.offer_discount > 0 %}
+                                    <div class="summary-row">
+                                        <span class="tax-label">{{ order.offer_label }}</span>
+                                        <span class="text-success">&minus; &#8377; {{ order.offer_discount }}</span>
+                                    </div>
+                                    {% endif %}
+                                    {% if order.wallet_used > 0 %}
+                                    <div class="summary-row">
+                                        <span class="tax-label">Wallet points</span>
+                                        <span class="text-success">&minus; &#8377; {{ order.wallet_used }}</span>
+                                    </div>
+                                    {% endif %}
                                     <div class="summary-row total-row">
-                                        <span>Total</span>
+                                        <span>You pay</span>
                                         <span>&#8377; {{ grand_total }}</span>
                                     </div>
+                                    {% if order.offer_discount > 0 or order.wallet_used > 0 %}
+                                    <p class="text-muted small mb-0">The restaurant receives the full food amount. FoodOnline pays the discount.</p>
+                                    {% endif %}
 
                                     <div class="order-number-badge">
                                         <i class="fa fa-tag text-danger"></i>

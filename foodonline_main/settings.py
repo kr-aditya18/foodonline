@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     'customers',
     'orders',
     'ai_assistant',
+    'promotions',
 ]
 
 MIDDLEWARE = [
@@ -192,3 +193,12 @@ LOGGING = {
 # Delivery-area check (straight-line distance vs each restaurant's delivery radius).
 # Set DELIVERY_RADIUS_ENFORCED=False to turn the check off without a deploy of code.
 DELIVERY_RADIUS_ENFORCED = config('DELIVERY_RADIUS_ENFORCED', default=True, cast=bool)
+
+# ── Wallet and offers (switch everything off with PROMOS_ENABLED=False) ──────
+PROMOS_ENABLED = config('PROMOS_ENABLED', default=True, cast=bool)
+WALLET_SIGNUP_BONUS = config('WALLET_SIGNUP_BONUS', default=200, cast=int)        # points; 1 point = Rs 1
+WALLET_MAX_PERCENT = config('WALLET_MAX_PERCENT', default=50, cast=int)           # max share of a bill paid by points
+FIRST_ORDERS_COUNT = config('FIRST_ORDERS_COUNT', default=3, cast=int)
+FIRST_ORDERS_PERCENT = config('FIRST_ORDERS_PERCENT', default=50, cast=int)
+FIRST_ORDERS_MAX_DISCOUNT = config('FIRST_ORDERS_MAX_DISCOUNT', default=100, cast=int)
+FIRST_ORDERS_MIN_ORDER = config('FIRST_ORDERS_MIN_ORDER', default=149, cast=int)

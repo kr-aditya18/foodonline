@@ -1,6 +1,20 @@
 {% extends "base.html" %}
 {% load static %}
 {% block content %}
+<style>
+.co-offers{margin:0 0 18px;padding:14px 16px;border:1px dashed #e0b4b6;border-radius:12px;background:#fff8f8}
+.co-offer-banner{background:#e9f8ef;border:1px solid #b6e4c5;color:#16663a;border-radius:10px;padding:9px 12px;font-size:13.5px;font-weight:600;margin-bottom:10px}
+.co-offer-banner.co-hint{background:#fff6e0;border-color:#f3dc9a;color:#7a5600}
+.co-coupon{display:flex;gap:8px}
+.co-coupon input{flex:1;height:40px;border:1px solid #d9dee3;border-radius:8px;padding:0 12px;text-transform:uppercase}
+.co-apply-btn{height:40px;padding:0 18px;border:none;border-radius:8px;background:#c32830;color:#fff;font-weight:700;cursor:pointer}
+.co-apply-btn:disabled{opacity:.6;cursor:default}
+.co-coupon-msg{font-size:12.5px;margin:6px 2px 0;min-height:16px;color:#6b7580}
+.co-coupon-msg.ok{color:#16663a}.co-coupon-msg.err{color:#b02a30}
+.co-wallet-row{display:flex;align-items:flex-start;gap:10px;margin:10px 0 0;cursor:pointer;font-weight:600}
+.co-wallet-row input{margin-top:4px}.co-wallet-row small{display:block;font-weight:400;color:#6b7580}
+.co-minus{color:#16663a;font-weight:700}
+</style>
 
 <!-- Main Section Start -->
 <div class="main-section pt-5">
@@ -195,11 +209,37 @@
                                                 </div>
                                                 {% endfor %}
                                             {% endfor %}
+                                            <div class="order-summary-row co-row-offer" id="row-offer"{% if not pricing.offer_amount %} style="display:none"{% endif %}>
+                                                <span class="osr-label" id="offer_label">{{ pricing.offer_label }}</span>
+                                                <span class="osr-value co-minus">&minus; &#8377; <span id="offer_amt">{{ pricing.offer_amount }}</span></span>
+                                            </div>
+                                            <div class="order-summary-row co-row-offer" id="row-wallet"{% if not pricing.wallet_used %} style="display:none"{% endif %}>
+                                                <span class="osr-label">Wallet points</span>
+                                                <span class="osr-value co-minus">&minus; &#8377; <span id="wallet_amt">{{ pricing.wallet_used }}</span></span>
+                                            </div>
                                             <div class="order-summary-row order-summary-total">
                                                 <span>Total</span>
                                                 <span>&#8377; <span id="grand_total">{{ grand_total }}</span></span>
                                             </div>
                                         </div>
+
+                                        {% if pricing.enabled %}
+                                        <!-- Offers & wallet -->
+                                        <div class="co-offers" id="co-offers">
+                                            <div class="co-payment-title">Offers &amp; wallet</div>
+                                            <div class="co-offer-banner" id="co-first-banner" style="display:none"></div>
+                                            <div class="co-coupon">
+                                                <input type="text" id="coupon_input" maxlength="30" placeholder="Have a coupon code?" value="{{ promo_coupon }}" autocomplete="off">
+                                                <button type="button" id="coupon_apply" class="co-apply-btn">Apply</button>
+                                            </div>
+                                            <div class="co-coupon-msg" id="coupon_msg"></div>
+                                            <label class="co-wallet-row" id="co-wallet-row"{% if not pricing.wallet_balance %} style="display:none"{% endif %}>
+                                                <input type="checkbox" id="use_wallet"{% if promo_wallet %} checked{% endif %}>
+                                                <span>Use wallet points
+                                                    <small>(balance: <b id="wallet_bal">{{ pricing.wallet_balance }}</b>; up to {{ pricing.wallet_max_percent }}% of the bill)</small></span>
+                                            </label>
+                                        </div>
+                                        {% endif %}
 
                                         <!-- Payment Method -->
                                         <div class="co-payment-wrap">
@@ -263,4 +303,53 @@ document.querySelectorAll("input[name='payment_method']").forEach(function(radio
 });
 </script>
 
+<script>
+(function () {
+  var box = document.getElementById('co-offers');
+  if (!box) return;
+  var csrf = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+  var input = document.getElementById('coupon_input'), btn = document.getElementById('coupon_apply');
+  var msg = document.getElementById('coupon_msg'), wal = document.getElementById('use_wallet');
+  var banner = document.getElementById('co-first-banner');
+  var initial = {{ pricing_json|safe }};
+
+  function money(v) { return Number(v).toFixed(2); }
+  function show(id, on) { var e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; }
+  function render(p) {
+    document.getElementById('offer_amt').textContent = p.offer_amount;
+    document.getElementById('offer_label').textContent = p.offer_label;
+    document.getElementById('wallet_amt').textContent = p.wallet_used;
+    document.getElementById('grand_total').textContent = p.payable;
+    show('row-offer', Number(p.offer_amount) > 0);
+    show('row-wallet', Number(p.wallet_used) > 0);
+    document.getElementById('wallet_bal').textContent = p.wallet_balance;
+    show('co-wallet-row', Number(p.wallet_balance) > 0);
+    var f = p.first_offer;
+    banner.className = 'co-offer-banner'; banner.style.display = 'none';
+    if (f && p.offer_kind === 'first_order') {
+      banner.textContent = '\uD83C\uDF89 Order ' + f.index + ' of ' + f.of + ': ' + p.offer_label.split(': ')[1] + ' applied (\u2212\u20B9' + p.offer_amount + '). FoodOnline pays the discount, the restaurant gets the full amount.';
+      banner.style.display = '';
+    } else if (f && f.too_small) {
+      var need = Math.max(0, Number(f.min_order) - Number(p.subtotal)); banner.textContent = '\uD83D\uDCA1 Order ' + f.index + ' of ' + f.of + ': add \u20B9' + need.toFixed(0) + ' more food to get ' + f.percent + '% off (up to \u20B9' + f.max_discount + '). Minimum food value is \u20B9' + Number(f.min_order).toFixed(0) + '.';
+      banner.className = 'co-offer-banner co-hint'; banner.style.display = '';
+    }
+    msg.textContent = p.coupon_message || '';
+    msg.className = 'co-coupon-msg ' + (p.coupon_applied ? 'ok' : (p.coupon_message && p.coupon_message !== 'Coupon applied.' ? 'err' : ''));
+  }
+  function send(extra) {
+    btn.disabled = true;
+    return fetch('{% url "promo_preview" %}', {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+      body: JSON.stringify({coupon: input.value.trim(), use_wallet: wal ? wal.checked : false})
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      btn.disabled = false;
+      if (d.success) render(d.pricing); else { msg.textContent = d.error || 'Something went wrong.'; msg.className = 'co-coupon-msg err'; }
+    }).catch(function () { btn.disabled = false; msg.textContent = 'Connection problem. Try again.'; msg.className = 'co-coupon-msg err'; });
+  }
+  btn.addEventListener('click', function () { send(); });
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  if (wal) wal.addEventListener('change', send);
+  render(initial);
+})();
+</script>
 {% endblock %}
