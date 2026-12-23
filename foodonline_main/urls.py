@@ -16,6 +16,7 @@ from . import views
 from django.conf import settings
 from django.conf.urls.static import static
 from marketplace import views as MarketplaceViews
+from marketplace.reels import reels
 
 
 def health_check(request):
@@ -35,6 +36,7 @@ urlpatterns = [
     # Adding namespace= in both places = RecursionError on every page load.
     path('ai/', include('ai_assistant.urls')),
 
+    path('reels/', reels, name='reels'),
     path('cart/', MarketplaceViews.cart, name='cart'),
     path('search/', MarketplaceViews.search, name='search'),
     path('checkout/', MarketplaceViews.checkout, name='checkout'),
