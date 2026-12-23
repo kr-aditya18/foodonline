@@ -523,9 +523,9 @@ def support_flow(request, user, text):
     summary = f"order {order.order_number} ({_rupees(order.total)}, {order.status}) from {vname}"
 
     if re.search(r'\bcancel', low):
-        if order.status == 'New':
+        if order.status in NOT_STARTED:
             btn = _offer(request, user, 'cancel_order', 'Yes, cancel it', order_number=order.order_number)
-            return _reply(f"Your {summary} hasn't been accepted yet, so I can cancel it now. "
+            return _reply(f"Your {summary} hasn't been started by the restaurant yet, so I can cancel it now. "
                           "Do you want me to cancel it?",
                           actions=[btn, {'label': 'No, keep it', 'dismiss': True}], in_flow=True)
         if order.status == 'Cancelled':
@@ -562,7 +562,7 @@ def _act_cancel_order(request, user, role, order_number):
                                                          is_ordered=True).first()
         if not order:
             return _reply("I couldn't find that order on your account.")
-        if order.status != 'New':
+        if order.status not in NOT_STARTED:
             return _reply(f"Order {order.order_number} is now {order.status}, so it can no longer be "
                           "cancelled here. I can raise a ticket instead.")
         order.status = 'Cancelled'
@@ -640,6 +640,9 @@ def wallet_flow(user):
 # VENDOR TOOLS
 # ═══════════════════════════════════════════════════════════════════════════════
 
+# Payment marks an order 'Accepted' immediately, so both states mean "the restaurant
+# has not started cooking yet".
+NOT_STARTED = ('New', 'Accepted')
 NEXT_STATUS = {'New': 'Accepted', 'Accepted': 'Preparing', 'Preparing': 'Out for Delivery',
                'Out for Delivery': 'Completed'}
 
@@ -678,8 +681,8 @@ def vendor_flow(request, user, text):
         orders = orders.filter(created_at__date=timezone.localdate())
         title = "today's orders"
     elif re.search(r'pending|new|waiting|accept', low):
-        orders = orders.filter(status='New')
-        title = 'orders waiting for you'
+        orders = orders.filter(status__in=NOT_STARTED)
+        title = 'orders waiting to be started'
     else:
         orders = orders.exclude(status__in=['Completed', 'Cancelled'])
         title = 'active orders'
@@ -696,7 +699,7 @@ def vendor_flow(request, user, text):
         if nxt:
             acts.append(_offer(request, user, 'advance_order', f'Mark {nxt}', order_number=o.order_number,
                                status=nxt))
-        if o.status == 'New':
+        if o.status == 'New':  # a paid order is never 'New', so rejecting is only for unpaid edge cases
             acts.append(_offer(request, user, 'advance_order', 'Reject', order_number=o.order_number,
                                status='Cancelled'))
         items.append({
