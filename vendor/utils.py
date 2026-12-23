@@ -22,6 +22,7 @@ def vendors_by_distance(queryset, lat, lng, radius_km=None):
     result = []
     for vendor in qs.order_by('distance'):
         vendor.distance_km = round(vendor.distance.km, 2)
+        vendor.outside_radius = vendor.distance.km > (vendor.delivery_radius_km or 10)
         result.append(vendor)
     return result
 

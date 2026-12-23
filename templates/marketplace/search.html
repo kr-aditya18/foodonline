@@ -107,6 +107,7 @@
                                             </span>
                                         </div>
                                         {% endif %}
+{% if vendor.outside_radius %}<span class="text-danger"><small>Outside delivery area</small></span>{% endif %}
                                     </div>
                                     <div style="flex-shrink:0;">
                                         <a href="{% url 'vendor_detail' vendor.vendor_slug %}"

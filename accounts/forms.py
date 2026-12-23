@@ -38,6 +38,20 @@ class UserProfileForm(forms.ModelForm):
         for field in self.fields:
             if field == 'latitude' or field == 'longitude':
                 self.fields[field].widget.attrs['readonly'] = 'readonly'
+
+    def clean(self):
+        cleaned = super().clean()
+        lat, lng = cleaned.get('latitude'), cleaned.get('longitude')
+        if lat or lng:
+            from vendor.geo import parse_point
+            point = parse_point(lat, lng)
+            if not point:
+                raise forms.ValidationError(
+                    'Please pick your location on the map or from the address suggestions '
+                    '(latitude/longitude look invalid).')
+            cleaned['latitude'] = '%.6f' % point[0]
+            cleaned['longitude'] = '%.6f' % point[1]
+        return cleaned
                 
 class UserInfoForm(forms.ModelForm):
     class Meta:
