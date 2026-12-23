@@ -120,13 +120,20 @@ class SupportTests(AgentBase):
         self.assertEqual(Order.objects.get(order_number='ORD1').status, 'Cancelled')
         self.assertTrue(SupportTicket.objects.filter(customer=self.cust, category='cancelled').exists())
 
-    def test_cannot_cancel_accepted_order(self):
+    def test_paid_accepted_order_can_still_be_cancelled_before_cooking(self):
         Order.objects.filter(order_number='ORD1').update(status='Accepted')
+        d = self.chat(self.cust, 'cancel my order')
+        self.act(self.cust, d['actions'][0]['token'])
+        self.assertEqual(Order.objects.get(order_number='ORD1').status, 'Cancelled')
+        self.assertTrue(SupportTicket.objects.filter(category='cancelled').exists())
+
+    def test_cannot_cancel_order_being_prepared(self):
+        Order.objects.filter(order_number='ORD1').update(status='Preparing')
         d = self.chat(self.cust, 'cancel my order')
         self.assertIn("can't cancel", d['reply'])
         d2 = self.act(self.cust, d['actions'][0]['token']).json()
         self.assertIn('Ticket', d2['reply'])
-        self.assertEqual(Order.objects.get(order_number='ORD1').status, 'Accepted')
+        self.assertEqual(Order.objects.get(order_number='ORD1').status, 'Preparing')
 
     def test_token_is_single_use_and_user_bound(self):
         d = self.chat(self.cust, 'cancel my order')
@@ -150,13 +157,14 @@ class SupportTests(AgentBase):
 
 class VendorAgentTests(AgentBase):
     def test_vendor_sees_only_own_orders_and_advances(self):
+        Order.objects.filter(order_number='ORD1').update(status='Accepted')
         make_order(self.cust, self.vendor2, 'ORD2', food=self.dal)
         d = self.chat(self.vu, 'show pending orders')
         nums = [i['order_number'] for i in d['cards']['items']]
         self.assertEqual(nums, ['ORD1'])
         accept = d['cards']['items'][0]['actions'][0]
         self.act(self.vu, accept['token'])
-        self.assertEqual(Order.objects.get(order_number='ORD1').status, 'Accepted')
+        self.assertEqual(Order.objects.get(order_number='ORD1').status, 'Preparing')
 
     def test_customer_cannot_use_vendor_token(self):
         d = self.chat(self.vu, 'show pending orders')
