@@ -9,6 +9,7 @@ from .models import Cart
 from .context_processors import get_cart_counter, get_cart_amounts
 from django.contrib.auth.decorators import login_required
 from vendor.utils import is_open_now, get_vendor_hours_context, vendors_by_distance
+from vendor.stats import restaurant_stats
 from orders.forms import OrderForm
 from marketplace.context_processors import get_cart_amounts
 
@@ -51,8 +52,20 @@ def vendor_detail(request, vendor_slug):
 
     hours_ctx = get_vendor_hours_context(vendor)
 
+    food_ids = [f.id for c in categories for f in c.fooditems.all()]
+    stats = restaurant_stats(vendor, food_ids)
+    for c in categories:
+        for f in c.fooditems.all():
+            f.stat = stats['dishes'].get(f.id)
+    loc = vendor.user_profile.location
+    vendor_lat = loc.y if loc else None
+    vendor_lng = loc.x if loc else None
+
     return render(request, 'marketplace/vendor_detail.html', {
         'vendor'              : vendor,
+        'stats'               : stats,
+        'vendor_lat'          : vendor_lat,
+        'vendor_lng'          : vendor_lng,
         'categories'          : categories,
         'cart_quantities_json': json.dumps(cart_quantities),
         'today_slot'          : hours_ctx['today_slot'],
