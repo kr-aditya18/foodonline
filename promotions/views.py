@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
@@ -40,7 +41,9 @@ def pricing_json(p):
         'wallet_max_percent': p['wallet_max_percent'], 'payable': f(p['payable']),
         'first_offer': None if not first else {
             'index': first['index'], 'of': first['of'], 'min_order': f(first['min_order']),
-            'amount': f(first['amount']), 'too_small': bool(first.get('too_small'))},
+            'amount': f(first['amount']), 'too_small': bool(first.get('too_small')),
+            'percent': f'{Decimal(str(getattr(settings, "FIRST_ORDERS_PERCENT", 50))):g}',
+            'max_discount': f'{Decimal(str(getattr(settings, "FIRST_ORDERS_MAX_DISCOUNT", 100))):.0f}'},
     }
 
 
