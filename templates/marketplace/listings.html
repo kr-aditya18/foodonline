@@ -105,6 +105,7 @@
                       {% if vendor.distance_km %}
                         <span><small class="text-muted">📍 {{ vendor.distance_km }} km away</small></span>
                       {% endif %}
+{% if vendor.outside_radius %}<span class="text-danger"><small>Outside delivery area</small></span>{% endif %}
                     </div>
 
                     <div class="list-option">

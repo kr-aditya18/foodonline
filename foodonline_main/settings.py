@@ -188,3 +188,7 @@ LOGGING = {
         },
     },
 }
+
+# Delivery-area check (straight-line distance vs each restaurant's delivery radius).
+# Set DELIVERY_RADIUS_ENFORCED=False to turn the check off without a deploy of code.
+DELIVERY_RADIUS_ENFORCED = config('DELIVERY_RADIUS_ENFORCED', default=True, cast=bool)

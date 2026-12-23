@@ -97,6 +97,32 @@ def get_razorpay_client():
 # place_order
 # ─────────────────────────────────────────────
 
+def _delivery_area_error(request, cart_items):
+    """Friendly message if any restaurant in the cart does not deliver to the chosen point.
+
+    Unknown location (no pin anywhere) never blocks an order.
+    """
+    if not getattr(settings, 'DELIVERY_RADIUS_ENFORCED', True):
+        return None
+    from vendor.geo import parse_point, delivery_check
+    point = parse_point(request.POST.get('delivery_lat'), request.POST.get('delivery_lng'))
+    if not point:
+        return None
+    problems, seen = [], set()
+    for item in cart_items:
+        vendor = item.fooditems.vendor
+        if vendor.pk in seen:
+            continue
+        seen.add(vendor.pk)
+        ok, dist, radius = delivery_check(vendor, point)
+        if not ok:
+            problems.append('%s is about %.1f km away and delivers within %d km' % (vendor.vendor_name, dist, radius))
+    if not problems:
+        return None
+    return ('Sorry, we cannot deliver this order to that address: ' + '; '.join(problems) +
+            '. Please pick a closer address or remove those items.')
+
+
 @login_required(login_url='login')
 def place_order(request):
     cart_items = Cart.objects.filter(user=request.user).order_by('created_at')
@@ -136,6 +162,9 @@ def place_order(request):
 
     if request.method == 'POST':
         form = OrderForm(request.POST)
+        area_error = _delivery_area_error(request, cart_items) if form.is_valid() else None
+        if area_error:
+            form.add_error(None, area_error)
         if form.is_valid():
             stale = request.session.pop('order_number', None)
             if stale:
@@ -189,6 +218,8 @@ def place_order(request):
             'grand_total': grand_total,
             'form_errors': True,
             'selected_payment': request.POST.get('payment_method', ''),
+            'delivery_lat': request.POST.get('delivery_lat', ''),
+            'delivery_lng': request.POST.get('delivery_lng', ''),
         })
 
     return redirect('checkout')

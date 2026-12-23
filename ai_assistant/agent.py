@@ -241,6 +241,10 @@ def find_foods(user, slots, point=None, exclude_ids=(), limit=MAX_CARDS):
 
     def materialise(queryset):
         rows = list(queryset[:400])
+        # only restaurants that deliver to the customer's spot (unknown distance = keep)
+        rows = [r for r in rows
+                if getattr(r, 'dist', None) is None
+                or r.dist.km <= (r.vendor.delivery_radius_km or 10)]
         diet = slots.get('diet')
         if diet:
             rows = [r for r in rows if _diet_ok(r, diet)]

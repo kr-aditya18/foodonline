@@ -169,6 +169,10 @@ $(document).ready(function () {
 
     // ─── 2. VENDOR PROFILE PAGE ─────────────────────────────────────────────────
     if ($('#id_address').length) {
+        // typing a new address by hand invalidates a previously picked point
+        $('#id_address').on('input', function () {
+            $('#delivery_lat, #delivery_lng').val('');
+        });
 
         $('#id_address').autocomplete({
             source: function (request, response) {
@@ -208,6 +212,10 @@ $(document).ready(function () {
                 $('#id_address').val(ui.item.value);
                 $('#id_latitude').val(lat);
                 $('#id_longitude').val(lon);
+                if (window.foPinSet) { window.foPinSet(lat, lon); }
+                // checkout: remember the exact delivery point for the delivery-area check
+                $('#delivery_lat').val(lat);
+                $('#delivery_lng').val(lon);
 
                 var city = addr.city || addr.town || addr.village || addr.suburb || addr.county || '';
                 $('#id_city').val(city);
