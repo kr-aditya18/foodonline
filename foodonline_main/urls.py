@@ -38,6 +38,7 @@ urlpatterns = [
     path('cart/', MarketplaceViews.cart, name='cart'),
     path('search/', MarketplaceViews.search, name='search'),
     path('checkout/', MarketplaceViews.checkout, name='checkout'),
+    path('promotions/', include('promotions.urls')),
     path('orders/', include('orders.urls')),
     path('demo/checkout/', include('orders.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
