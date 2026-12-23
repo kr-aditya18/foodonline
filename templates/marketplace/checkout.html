@@ -328,7 +328,7 @@ document.querySelectorAll("input[name='payment_method']").forEach(function(radio
       banner.textContent = '\uD83C\uDF89 Order ' + f.index + ' of ' + f.of + ': ' + p.offer_label.split(': ')[1] + ' applied (\u2212\u20B9' + p.offer_amount + '). FoodOnline pays the discount, the restaurant gets the full amount.';
       banner.style.display = '';
     } else if (f && f.too_small) {
-      banner.textContent = 'Order ' + f.index + ' of ' + f.of + ' qualifies for a first-order discount on food worth \u20B9' + Number(f.min_order).toFixed(0) + ' or more.';
+      var need = Math.max(0, Number(f.min_order) - Number(p.subtotal)); banner.textContent = '\uD83D\uDCA1 Order ' + f.index + ' of ' + f.of + ': add \u20B9' + need.toFixed(0) + ' more food to get ' + f.percent + '% off (up to \u20B9' + f.max_discount + '). Minimum food value is \u20B9' + Number(f.min_order).toFixed(0) + '.';
       banner.className = 'co-offer-banner co-hint'; banner.style.display = '';
     }
     msg.textContent = p.coupon_message || '';

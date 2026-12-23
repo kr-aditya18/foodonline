@@ -126,6 +126,16 @@ class PricingTests(Base):
         self.assertIn('not active', compute_pricing(self.new, D('300'), D('15'), 'PAST')['coupon_message'])
 
 
+class NudgeJsonTests(Base):
+    def test_small_cart_json_has_numbers_for_the_nudge(self):
+        from promotions.views import pricing_json
+        j = pricing_json(compute_pricing(self.new, D('60'), D('3')))
+        f = j['first_offer']
+        self.assertTrue(f['too_small'])
+        self.assertEqual((f['percent'], f['max_discount'], f['min_order']), ('50', '100', '149.00'))
+        self.assertEqual(j['subtotal'], '60.00')
+
+
 class CheckoutFlowTests(Base):
     def _cart(self, user, item, qty=2):
         Cart.objects.create(user=user, fooditems=item, quantity=qty)
