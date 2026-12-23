@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block content %}
+{% include 'includes/alerts.html' %}
+<div class="main-section">
+    {% include "customers/cover.html" %}
+    <div class="page-section account-header buyer-logged-in">
+        <div class="container">
+            <div class="row">
+                <div class="col-lg-3 col-md-3 col-sm-12 col-xs-12">
+                    {% include 'includes/c_sidebar.html' %}
+                </div>
+                <div class="col-lg-9 col-md-9 col-sm-12 col-xs-12">
+                    <div class="user-dashboard loader-holder">
+                        <div class="user-holder">
+                            <div class="element-title has-border"><h5>My Wallet</h5></div>
+
+                            <div style="background:linear-gradient(135deg,#c32830,#8f1d24);color:#fff;border-radius:16px;padding:22px 24px;margin-bottom:20px">
+                                <div style="font-size:13px;opacity:.85;letter-spacing:.06em;text-transform:uppercase">FoodOnline points</div>
+                                <div style="font-size:42px;font-weight:800;line-height:1.1">{{ balance|floatformat:0 }}</div>
+                                <div style="font-size:13px;opacity:.9">1 point = &#8377;1 &middot; use up to {{ max_percent }}% of any bill at checkout</div>
+                            </div>
+
+                            <h6>History</h6>
+                            {% if transactions %}
+                            <div class="responsive-table">
+                                <ul class="table-generic">
+                                    <li class="order-heading-titles">
+                                        <div>Date</div><div>What</div><div>Points</div><div>Balance</div>
+                                    </li>
+                                    {% for t in transactions %}
+                                    <li class="order-heading-titles" style="font-weight:400">
+                                        <div>{{ t.created_at|date:"d M Y, h:i A" }}</div>
+                                        <div>{{ t.get_reason_display }}{% if t.order_number %} <small class="text-muted">({{ t.order_number }})</small>{% endif %}</div>
+                                        <div style="font-weight:700;color:{% if t.amount > 0 %}#16663a{% else %}#b02a30{% endif %}">{% if t.amount > 0 %}+{% endif %}{{ t.amount|floatformat:0 }}</div>
+                                        <div>{{ t.balance_after|floatformat:0 }}</div>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                            {% else %}
+                            <p class="text-muted">Nothing here yet. New accounts get welcome points after verifying their email.</p>
+                            {% endif %}
+                            <p class="text-muted small mt-3">Points are a FoodOnline discount: they cannot be withdrawn as cash. If you cancel an order, the points it used come back here.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

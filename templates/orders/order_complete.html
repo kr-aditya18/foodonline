@@ -75,8 +75,20 @@
                                         <th colspan="3" class="text-right">Tax</th>
                                         <th>&#8377; {{ order.total_tax|floatformat:2 }}</th>
                                     </tr>
+                                    {% if order.offer_discount > 0 %}
                                     <tr>
-                                        <th colspan="3" class="text-right">Grand Total</th>
+                                        <th colspan="3" class="text-right">{{ order.offer_label }}</th>
+                                        <th class="text-success">&minus; &#8377; {{ order.offer_discount|floatformat:2 }}</th>
+                                    </tr>
+                                    {% endif %}
+                                    {% if order.wallet_used > 0 %}
+                                    <tr>
+                                        <th colspan="3" class="text-right">Wallet points used</th>
+                                        <th class="text-success">&minus; &#8377; {{ order.wallet_used|floatformat:2 }}</th>
+                                    </tr>
+                                    {% endif %}
+                                    <tr>
+                                        <th colspan="3" class="text-right">{% if order.offer_discount > 0 or order.wallet_used > 0 %}You paid{% else %}Grand Total{% endif %}</th>
                                         <th class="text-danger">&#8377; {{ order.total|floatformat:2 }}</th>
                                     </tr>
                                 </tfoot>
