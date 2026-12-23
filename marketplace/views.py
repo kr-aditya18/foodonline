@@ -294,5 +294,13 @@ def checkout(request):
         'promo_coupon': promo_coupon,
         'promo_wallet': promo_wallet,
         'selected_payment': saved.get('payment_method', ''),
+        'delivery_lat': _profile_point(user_profile)[0],
+        'delivery_lng': _profile_point(user_profile)[1],
     }
     return render(request, 'marketplace/checkout.html', context)
+
+
+def _profile_point(user_profile):
+    from vendor.geo import parse_point
+    pt = parse_point(user_profile.latitude, user_profile.longitude)
+    return pt if pt else ('', '')

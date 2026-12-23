@@ -140,6 +140,17 @@
                                                     </div>
                                                 </div>
 
+
+                                                <div class="col-lg-12 col-md-12 col-sm-12 col-xs-12">
+                                                    <div class="field-holder">
+                                                        <label class="text-danger">{{ profile_form.non_field_errors }}</label>
+                                                        <label>Pin your exact location</label>
+                                                        <div id="pin-map" style="height:280px;border-radius:8px;border:1px solid #ddd;"></div>
+                                                        <small class="text-muted">Tap the map or drag the pin to the exact spot. Accurate pins give accurate distances and delivery areas.</small>
+                                                        <button type="button" id="pin-locate" class="btn btn-sm btn-info" style="margin-top:6px;">Use my current location</button>
+                                                    </div>
+                                                </div>
+
                                                 <div class="col-lg-6 col-md-6 col-sm-12 col-xs-12">
                                                     <div class="field-holder">
                                                         <label>Latitude</label>
@@ -175,4 +186,8 @@
     </div>
 </div>
 <!-- Main Section End -->
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="{% static 'js/pin_map.js' %}"></script>
 {% endblock %}

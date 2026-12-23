@@ -81,6 +81,8 @@
                                                         value="{{ form.address.value|default:'' }}"
                                                         autocomplete="off">
                                                     <small class="text-muted float-right">powered by OpenStreetMap</small>
+                                                    <input type="hidden" name="delivery_lat" id="delivery_lat" value="{{ delivery_lat }}">
+                                                    <input type="hidden" name="delivery_lng" id="delivery_lng" value="{{ delivery_lng }}">
                                                 </div>
                                             </div>
 

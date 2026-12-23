@@ -190,6 +190,10 @@ LOGGING = {
     },
 }
 
+# Delivery-area check (straight-line distance vs each restaurant's delivery radius).
+# Set DELIVERY_RADIUS_ENFORCED=False to turn the check off without a deploy of code.
+DELIVERY_RADIUS_ENFORCED = config('DELIVERY_RADIUS_ENFORCED', default=True, cast=bool)
+
 # ── Wallet and offers (switch everything off with PROMOS_ENABLED=False) ──────
 PROMOS_ENABLED = config('PROMOS_ENABLED', default=True, cast=bool)
 WALLET_SIGNUP_BONUS = config('WALLET_SIGNUP_BONUS', default=200, cast=int)        # points; 1 point = Rs 1
