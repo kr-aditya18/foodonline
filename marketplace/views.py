@@ -9,6 +9,7 @@ from .models import Cart
 from .context_processors import get_cart_counter, get_cart_amounts
 from django.contrib.auth.decorators import login_required
 from vendor.utils import is_open_now, get_vendor_hours_context, vendors_by_distance
+from vendor.stats import restaurant_stats
 from orders.forms import OrderForm
 from marketplace.context_processors import get_cart_amounts
 
@@ -51,8 +52,20 @@ def vendor_detail(request, vendor_slug):
 
     hours_ctx = get_vendor_hours_context(vendor)
 
+    food_ids = [f.id for c in categories for f in c.fooditems.all()]
+    stats = restaurant_stats(vendor, food_ids)
+    for c in categories:
+        for f in c.fooditems.all():
+            f.stat = stats['dishes'].get(f.id)
+    loc = vendor.user_profile.location
+    vendor_lat = loc.y if loc else None
+    vendor_lng = loc.x if loc else None
+
     return render(request, 'marketplace/vendor_detail.html', {
         'vendor'              : vendor,
+        'stats'               : stats,
+        'vendor_lat'          : vendor_lat,
+        'vendor_lng'          : vendor_lng,
         'categories'          : categories,
         'cart_quantities_json': json.dumps(cart_quantities),
         'today_slot'          : hours_ctx['today_slot'],
@@ -264,13 +277,22 @@ def checkout(request):
     default_values.update({k: v for k, v in saved.items() if v and k != 'payment_method'})
     form = OrderForm(initial=default_values)
     cart_amounts = get_cart_amounts(request)
+    from promotions.views import pricing_for_cart, pricing_json, selections
+    from promotions.wallet import sweep_stale_holds
+    sweep_stale_holds(request.user)
+    pricing = pricing_for_cart(request)
+    promo_coupon, promo_wallet = selections(request)
 
     context = {
         'form'        : form,
         'cart_items'  : cart_items,
         'subtotal'    : cart_amounts['subtotal'],
         'tax_dict'    : cart_amounts['tax_dict'],
-        'grand_total' : cart_amounts['grand_total'],
+        'grand_total' : pricing['payable'],
+        'pricing'     : pricing,
+        'pricing_json': json.dumps(pricing_json(pricing)),
+        'promo_coupon': promo_coupon,
+        'promo_wallet': promo_wallet,
         'selected_payment': saved.get('payment_method', ''),
         'delivery_lat': _profile_point(user_profile)[0],
         'delivery_lng': _profile_point(user_profile)[1],

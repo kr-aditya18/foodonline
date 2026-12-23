@@ -50,6 +50,8 @@ _FOOD_SIGNALS = re.compile(
     r"paneer|chicken|mutton|dosa|thali|roll|momos|sandwich|ice cream|find me|show me|order something|"
     r"what should i (eat|order)|comfort|healthy|light|cheap|best rated|top rated|restaurant)\b", re.I)
 
+_WALLET_SIGNALS = re.compile(r"\b(wallet|points?|offers? left|first[\s-]?order|my offers?|coupon|discount)\b", re.I)
+
 _SUPPORT_SIGNALS = re.compile(
     r"\b(cancel|refund|money back|complain|complaint|wrong (item|order|food)|missing|not delivered|"
     r"never (came|arrived)|late|delay(ed)?|cold|stale|spoil(ed|t)|damaged|tickets?|charged twice|"
@@ -525,9 +527,9 @@ def support_flow(request, user, text):
     summary = f"order {order.order_number} ({_rupees(order.total)}, {order.status}) from {vname}"
 
     if re.search(r'\bcancel', low):
-        if order.status == 'New':
+        if order.status in NOT_STARTED:
             btn = _offer(request, user, 'cancel_order', 'Yes, cancel it', order_number=order.order_number)
-            return _reply(f"Your {summary} hasn't been accepted yet, so I can cancel it now. "
+            return _reply(f"Your {summary} hasn't been started by the restaurant yet, so I can cancel it now. "
                           "Do you want me to cancel it?",
                           actions=[btn, {'label': 'No, keep it', 'dismiss': True}], in_flow=True)
         if order.status == 'Cancelled':
@@ -564,16 +566,20 @@ def _act_cancel_order(request, user, role, order_number):
                                                          is_ordered=True).first()
         if not order:
             return _reply("I couldn't find that order on your account.")
-        if order.status != 'New':
+        if order.status not in NOT_STARTED:
             return _reply(f"Order {order.order_number} is now {order.status}, so it can no longer be "
                           "cancelled here. I can raise a ticket instead.")
         order.status = 'Cancelled'
         order.save(update_fields=['status', 'updated_at'])
+        from orders.views import _return_points_safely
+        _return_points_safely(order)
         ticket = None
         if order.payment_id:
             ticket = _create_ticket(user, order, 'cancelled',
-                                    'Order cancelled by customer before acceptance. Please refund the payment.')
+                                    f'Order cancelled by customer before cooking started. Please refund the amount paid (Rs {order.total}).')
     msg = f"Done, order {order.order_number} is cancelled."
+    if order.wallet_used and order.wallet_used > 0:
+        msg += f" Your {order.wallet_used:.0f} wallet points were returned to your wallet."
     if ticket:
         msg += (f" Because you had paid, I opened refund ticket {ticket.ticket_number} so the restaurant and "
                 "our team process it. I can't confirm a refund time, but you can ask me for your ticket status.")
@@ -613,10 +619,34 @@ def my_tickets(user):
     return _reply("Your latest tickets:\n" + '\n'.join(lines), sources=['your support tickets'])
 
 
+def wallet_flow(user):
+    """Wallet balance and offers left, straight from the database."""
+    from django.conf import settings as dj
+    from promotions.pricing import completed_order_count
+    from promotions.wallet import balance_of
+    if not getattr(dj, 'PROMOS_ENABLED', True):
+        return _reply("Offers and the wallet are not active right now.")
+    bal = balance_of(user)
+    n = int(getattr(dj, 'FIRST_ORDERS_COUNT', 3))
+    left = max(0, n - completed_order_count(user))
+    lines = [f"Your wallet has {bal:.0f} points (1 point = ₹1). You can use points for up to "
+             f"{dj.WALLET_MAX_PERCENT}% of a bill at checkout."]
+    if left:
+        lines.append(f"You have {left} first-order offer{'s' if left != 1 else ''} left: "
+                     f"{dj.FIRST_ORDERS_PERCENT}% off your food (up to ₹{dj.FIRST_ORDERS_MAX_DISCOUNT}) "
+                     f"on orders of ₹{dj.FIRST_ORDERS_MIN_ORDER} or more. It applies automatically at checkout.")
+    else:
+        lines.append("Your first-order offers are all used. Coupon codes can still be typed at checkout.")
+    return _reply(' '.join(lines), sources=['your wallet and orders'])
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # VENDOR TOOLS
 # ═══════════════════════════════════════════════════════════════════════════════
 
+# Payment marks an order 'Accepted' immediately, so both states mean "the restaurant
+# has not started cooking yet".
+NOT_STARTED = ('New', 'Accepted')
 NEXT_STATUS = {'New': 'Accepted', 'Accepted': 'Preparing', 'Preparing': 'Out for Delivery',
                'Out for Delivery': 'Completed'}
 
@@ -655,8 +685,8 @@ def vendor_flow(request, user, text):
         orders = orders.filter(created_at__date=timezone.localdate())
         title = "today's orders"
     elif re.search(r'pending|new|waiting|accept', low):
-        orders = orders.filter(status='New')
-        title = 'orders waiting for you'
+        orders = orders.filter(status__in=NOT_STARTED)
+        title = 'orders waiting to be started'
     else:
         orders = orders.exclude(status__in=['Completed', 'Cancelled'])
         title = 'active orders'
@@ -673,7 +703,7 @@ def vendor_flow(request, user, text):
         if nxt:
             acts.append(_offer(request, user, 'advance_order', f'Mark {nxt}', order_number=o.order_number,
                                status=nxt))
-        if o.status == 'New':
+        if o.status == 'New':  # a paid order is never 'New', so rejecting is only for unpaid edge cases
             acts.append(_offer(request, user, 'advance_order', 'Reject', order_number=o.order_number,
                                status='Cancelled'))
         items.append({
@@ -811,6 +841,8 @@ def handle(request, user, role, text, payload=None):
     payload = payload or {}
     try:
         if role == 'customer':
+            if _WALLET_SIGNALS.search(text or '') and not looks_like_support_request(text):
+                return wallet_flow(user)
             st = _state(request)
             fl = st.get('food') or {}
             in_food = bool(fl.get('step')) or bool(
