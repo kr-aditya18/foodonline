@@ -277,13 +277,22 @@ def checkout(request):
     default_values.update({k: v for k, v in saved.items() if v and k != 'payment_method'})
     form = OrderForm(initial=default_values)
     cart_amounts = get_cart_amounts(request)
+    from promotions.views import pricing_for_cart, pricing_json, selections
+    from promotions.wallet import sweep_stale_holds
+    sweep_stale_holds(request.user)
+    pricing = pricing_for_cart(request)
+    promo_coupon, promo_wallet = selections(request)
 
     context = {
         'form'        : form,
         'cart_items'  : cart_items,
         'subtotal'    : cart_amounts['subtotal'],
         'tax_dict'    : cart_amounts['tax_dict'],
-        'grand_total' : cart_amounts['grand_total'],
+        'grand_total' : pricing['payable'],
+        'pricing'     : pricing,
+        'pricing_json': json.dumps(pricing_json(pricing)),
+        'promo_coupon': promo_coupon,
+        'promo_wallet': promo_wallet,
         'selected_payment': saved.get('payment_method', ''),
     }
     return render(request, 'marketplace/checkout.html', context)
