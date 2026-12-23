@@ -202,3 +202,7 @@ FIRST_ORDERS_COUNT = config('FIRST_ORDERS_COUNT', default=3, cast=int)
 FIRST_ORDERS_PERCENT = config('FIRST_ORDERS_PERCENT', default=50, cast=int)
 FIRST_ORDERS_MAX_DISCOUNT = config('FIRST_ORDERS_MAX_DISCOUNT', default=100, cast=int)
 FIRST_ORDERS_MIN_ORDER = config('FIRST_ORDERS_MIN_ORDER', default=149, cast=int)
+
+# Photos reach the assistant as base64 inside JSON. A 5 MB photo becomes about
+# 6.7 MB, above Django's 2.5 MB default, so the request was rejected with a 400.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024
