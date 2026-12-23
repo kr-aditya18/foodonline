@@ -1,3 +1,4 @@
+import logging
 from django.shortcuts import render,redirect
 from django.http import HttpResponse
 from .forms import UserForm
@@ -113,8 +114,16 @@ def activate(request, uidb64, token):
         user = None
 
     if user is not None and default_token_generator.check_token(user, token):
+        was_active = user.is_active
         user.is_active = True
         user.save()
+        if not was_active and user.role == User.CUSTOMER:
+            try:
+                from promotions.wallet import grant_signup_bonus
+                if grant_signup_bonus(user):
+                    messages.success(request, "Welcome gift: 200 FoodOnline wallet points are in your wallet.")
+            except Exception:
+                logging.getLogger(__name__).exception('signup bonus failed')
         messages.success(request, "Congratulations! Your account is activated.")
         return redirect('myAccount')
     else:

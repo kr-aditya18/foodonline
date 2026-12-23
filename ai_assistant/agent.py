@@ -50,6 +50,8 @@ _FOOD_SIGNALS = re.compile(
     r"paneer|chicken|mutton|dosa|thali|roll|momos|sandwich|ice cream|find me|show me|order something|"
     r"what should i (eat|order)|comfort|healthy|light|cheap|best rated|top rated|restaurant)\b", re.I)
 
+_WALLET_SIGNALS = re.compile(r"\b(wallet|points?|offers? left|first[\s-]?order|my offers?|coupon|discount)\b", re.I)
+
 _SUPPORT_SIGNALS = re.compile(
     r"\b(cancel|refund|money back|complain|complaint|wrong (item|order|food)|missing|not delivered|"
     r"never (came|arrived)|late|delay(ed)?|cold|stale|spoil(ed|t)|damaged|tickets?|charged twice|"
@@ -565,11 +567,15 @@ def _act_cancel_order(request, user, role, order_number):
                           "cancelled here. I can raise a ticket instead.")
         order.status = 'Cancelled'
         order.save(update_fields=['status', 'updated_at'])
+        from orders.views import _return_points_safely
+        _return_points_safely(order)
         ticket = None
         if order.payment_id:
             ticket = _create_ticket(user, order, 'cancelled',
-                                    'Order cancelled by customer before acceptance. Please refund the payment.')
+                                    f'Order cancelled by customer before cooking started. Please refund the amount paid (Rs {order.total}).')
     msg = f"Done, order {order.order_number} is cancelled."
+    if order.wallet_used and order.wallet_used > 0:
+        msg += f" Your {order.wallet_used:.0f} wallet points were returned to your wallet."
     if ticket:
         msg += (f" Because you had paid, I opened refund ticket {ticket.ticket_number} so the restaurant and "
                 "our team process it. I can't confirm a refund time, but you can ask me for your ticket status.")
@@ -607,6 +613,27 @@ def my_tickets(user):
              f"{t.order.order_number if t.order else '-'} is {t.get_status_display().lower()}"
              f"{' (' + t.resolution_note + ')' if t.resolution_note else ''}" for t in rows]
     return _reply("Your latest tickets:\n" + '\n'.join(lines), sources=['your support tickets'])
+
+
+def wallet_flow(user):
+    """Wallet balance and offers left, straight from the database."""
+    from django.conf import settings as dj
+    from promotions.pricing import completed_order_count
+    from promotions.wallet import balance_of
+    if not getattr(dj, 'PROMOS_ENABLED', True):
+        return _reply("Offers and the wallet are not active right now.")
+    bal = balance_of(user)
+    n = int(getattr(dj, 'FIRST_ORDERS_COUNT', 3))
+    left = max(0, n - completed_order_count(user))
+    lines = [f"Your wallet has {bal:.0f} points (1 point = ₹1). You can use points for up to "
+             f"{dj.WALLET_MAX_PERCENT}% of a bill at checkout."]
+    if left:
+        lines.append(f"You have {left} first-order offer{'s' if left != 1 else ''} left: "
+                     f"{dj.FIRST_ORDERS_PERCENT}% off your food (up to ₹{dj.FIRST_ORDERS_MAX_DISCOUNT}) "
+                     f"on orders of ₹{dj.FIRST_ORDERS_MIN_ORDER} or more. It applies automatically at checkout.")
+    else:
+        lines.append("Your first-order offers are all used. Coupon codes can still be typed at checkout.")
+    return _reply(' '.join(lines), sources=['your wallet and orders'])
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -807,6 +834,8 @@ def handle(request, user, role, text, payload=None):
     payload = payload or {}
     try:
         if role == 'customer':
+            if _WALLET_SIGNALS.search(text or '') and not looks_like_support_request(text):
+                return wallet_flow(user)
             st = _state(request)
             fl = st.get('food') or {}
             in_food = bool(fl.get('step')) or bool(

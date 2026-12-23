@@ -1,3 +1,4 @@
+from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from marketplace.views import Cart
@@ -128,19 +129,28 @@ def place_order(request):
             }
         return redirect('checkout')
 
+    from promotions.views import pricing_for_cart, pricing_json
+    from promotions import wallet as promo_wallet
+
     cart_amounts = get_cart_amounts(request)
     subtotal    = cart_amounts['subtotal']
     total_tax   = cart_amounts['tax']
-    grand_total = cart_amounts['grand_total']
     tax_data    = cart_amounts['tax_dict']
+    promo_wallet.sweep_stale_holds(request.user)
+    if request.method == 'POST':
+        # A new attempt replaces the previous unpaid one. Give its wallet points back FIRST so the
+        # new bill sees the full balance.
+        stale = request.session.pop('order_number', None)
+        if stale:
+            for old in Order.objects.filter(order_number=stale, user=request.user, is_ordered=False):
+                promo_wallet.return_order_points(old, 'order_release')
+                old.delete()
+    pricing     = pricing_for_cart(request)
+    grand_total = pricing['payable']          # what the customer actually pays
 
     if request.method == 'POST':
         form = OrderForm(request.POST)
         if form.is_valid():
-            stale = request.session.pop('order_number', None)
-            if stale:
-                Order.objects.filter(order_number=stale, user=request.user,
-                                     is_ordered=False).delete()
             order                = Order()
             order.first_name     = form.cleaned_data['first_name']
             order.last_name      = form.cleaned_data['last_name']
@@ -152,12 +162,25 @@ def place_order(request):
             order.pin_code       = form.cleaned_data['pin_code']
             order.user           = request.user
             order.total          = Decimal(grand_total).quantize(Decimal('0.01'))
+            order.subtotal       = Decimal(subtotal).quantize(Decimal('0.01'))
+            order.offer_discount = pricing['offer_amount']
+            order.offer_label    = pricing['offer_label'][:80]
+            order.coupon_code    = pricing['coupon'].code if pricing['coupon'] else ''
+            order.wallet_used    = pricing['wallet_used']
             order.tax_data       = make_serializable(tax_data)
             order.total_tax      = Decimal(total_tax).quantize(Decimal('0.01'))
             order.payment_method = request.POST.get('payment_method', 'PayPal')
-            order.save()
-            order.order_number   = generate_order_number(order.id)
-            order.save()
+            with transaction.atomic():
+                order.save()
+                order.order_number   = generate_order_number(order.id)
+                order.save()
+                if order.wallet_used > 0:
+                    try:
+                        promo_wallet.hold_for_order(request.user, order, order.wallet_used)
+                    except promo_wallet.InsufficientBalance:
+                        transaction.set_rollback(True)
+                        messages.error(request, 'Your wallet balance changed. Please check the bill and try again.')
+                        return redirect('checkout')
 
             request.session['order_number'] = order.order_number
 
@@ -176,6 +199,7 @@ def place_order(request):
                 'subtotal':    subtotal,
                 'total_tax':   total_tax,
                 'grand_total': grand_total,
+                'pricing':     pricing,
                 'tax_dict':    tax_data,
             }
             return render(request, 'orders/place_order.html', context)
@@ -189,6 +213,10 @@ def place_order(request):
             'grand_total': grand_total,
             'form_errors': True,
             'selected_payment': request.POST.get('payment_method', ''),
+            'pricing':     pricing,
+            'pricing_json': json.dumps(pricing_json(pricing)),
+            'promo_coupon': request.session.get('promo_choice', {}).get('coupon', ''),
+            'promo_wallet': request.session.get('promo_choice', {}).get('wallet', False),
         })
 
     return redirect('checkout')
@@ -251,8 +279,14 @@ def _finalize_order(request, order, payment):
 
         order.vendors.set(vendors_seen)
         cart_items.delete()
+        try:
+            from promotions.pricing import record_coupon_use
+            record_coupon_use(order)
+        except Exception:
+            logger.exception('coupon redemption not recorded for %s', order.order_number)
 
     request.session.pop('order_number', None)
+    request.session.pop('promo_choice', None)
 
     ordered_food_to_customer = OrderedFood.objects.filter(order=order)
     _safe_send(
@@ -519,6 +553,15 @@ def order_complete(request):
         return redirect('home')
     
     
+def _return_points_safely(order):
+    """A cancelled order gives its wallet points back. Never blocks the cancellation."""
+    try:
+        from promotions.wallet import return_order_points
+        return_order_points(order, 'order_refund')
+    except Exception:
+        logger.exception('wallet points not returned for %s', order.order_number)
+
+
 # ─────────────────────────────────────────────
 # Vendor — update order status (AJAX)
 # ─────────────────────────────────────────────
@@ -569,5 +612,7 @@ def update_order_status(request):
 
     order.status = new_status
     order.save(update_fields=['status', 'updated_at'])
+    if new_status == 'Cancelled':
+        _return_points_safely(order)
 
     return JsonResponse({'success': True, 'status': new_status})
