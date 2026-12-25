@@ -40,3 +40,18 @@ class OldUIUnchangedTests(TestCase):
     def test_default_templates_are_old_site(self):
         html = self.client.get(reverse('home')).content.decode()
         self.assertNotIn('ui/ui.css', html)
+
+
+@override_settings(TEMPLATES=_v2_templates())
+class NewHomeTests(TestCase):
+    def test_home_has_search_contract_and_seo(self):
+        html = self.client.get(reverse('home')).content.decode()
+        for needle in ('id="home-search-form"', 'name="rest_name"', 'id="id_search_location"',
+                       'id="id_search_lat"', 'id="id_search_lng"', 'id="id_search_city"',
+                       'id="radius"', 'id="home-detect-btn"', 'id="radius-warning"',
+                       'application/ld+json', '<h1'):
+            self.assertIn(needle, html, needle)
+        self.assertEqual(html.count('<h1'), 1)
+
+    def test_home_with_location_renders(self):
+        self.assertEqual(self.client.get(reverse('home') + '?lat=12.9&lng=77.6').status_code, 200)
