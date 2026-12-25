@@ -94,3 +94,22 @@ class NewMarketplaceTests(TestCase):
         for needle in ('id="checkout-form"', 'id="id_address"', 'id="delivery_lat"', 'id="paypal"', 'id="razorpay"', 'id="payment-method-error"'):
             self.assertTrue(needle in html, needle)
         self.assertEqual(self.client.get(reverse('place_order')).status_code in (200, 302), True)
+
+
+@override_settings(TEMPLATES=_v2_templates())
+class NewAuthTests(TestCase):
+    def test_auth_pages(self):
+        for name, needles in (('login', ['name="email"', 'name="password"']),
+                              ('registerUser', ['id="id_password"', 'id="pwd-criteria"', 'id="confirm-match-msg"', 'id="id_confirm_password"']),
+                              ('registerVendor', ['id="id_vendor_name"', 'id="id_vendor_license"', 'enctype="multipart/form-data"', 'id="pwd-criteria"']),
+                              ('forgot_password', ['name="email"'])):
+            html = self.client.get(reverse(name)).content.decode()
+            for n in needles:
+                self.assertTrue(n in html, name + ' ' + n)
+
+    def test_login_flow_still_works(self):
+        from accounts.models import User
+        u = User.objects.create_user(first_name='A', last_name='B', username='aa', email='a@b.com', password='pass12345!x')
+        u.is_active = True; u.role = 2; u.save()
+        r = self.client.post(reverse('login'), {'email': 'a@b.com', 'password': 'pass12345!x'})
+        self.assertEqual(r.status_code, 302)

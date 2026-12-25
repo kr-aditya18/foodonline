@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}My orders | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "customers/cover.html" %}
+<section class="sec-s"><div class="wrap acct-grid">
+  <div>{% include 'includes/c_sidebar.html' %}</div>
+  <div>
+    <h1 style="font-size:30px;margin-bottom:12px">My orders <span class="muted sm">({{ orders|length }} total)</span></h1>
+    <div class="scrollx"><table class="table table-stack">
+      <thead><tr><th>Order</th><th>Date</th><th>Total</th><th>Tax</th><th>Payment</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for order in orders %}
+      <tr><td data-l="Order">#{{ order.order_number }}</td><td data-l="Date">{{ order.created_at|date:"M d, Y" }}</td><td data-l="Total">₹ {{ order.total }}</td><td data-l="Tax">₹ {{ order.total_tax }}</td><td data-l="Payment">{{ order.payment_method }}</td><td data-l="Status">{% include "includes/status.html" with status=order.status %}</td><td><a href="{% url 'order_detail' order.order_number %}" class="btn sm">View</a></td></tr>
+      {% empty %}
+      <tr><td colspan="7" class="muted" style="padding:28px 0">You have not placed any orders yet. <a class="acc b" href="{% url 'marketplace' %}">Browse restaurants</a></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+</div></section>
+{% endblock %}
