@@ -1,0 +1,16 @@
+{% load static %}
+<a class="rrow" href="{% url 'vendor_detail' vendor.vendor_slug %}">
+  <span class="tile" style="overflow:hidden;background:var(--t{{ tint|default:'1' }})">
+    {% if vendor.user_profile.profile_picture %}<img src="{{ vendor.user_profile.profile_picture.url }}" alt="" loading="lazy" width="72" height="72" style="width:100%;height:100%;object-fit:cover">{% else %}<span class="disp" style="font-size:26px">{{ vendor.vendor_name|slice:":1"|upper }}</span>{% endif %}
+  </span>
+  <span style="min-width:0">
+    <b class="disp" style="font-size:20px;display:block">{{ vendor.vendor_name }}</b>
+    {% if vendor.user_profile.city %}<span class="muted sm">{{ vendor.user_profile.city }}{% if vendor.user_profile.state %}, {{ vendor.user_profile.state }}{% endif %}</span>{% endif %}
+    <span class="row" style="gap:8px;margin-top:8px">
+      <span class="cap {% if is_open %}ok{% else %}bad{% endif %}"><b>{% if is_open %}Open{% else %}Closed{% endif %}</b></span>
+      {% if vendor.distance_km %}<span class="cap">about <b>{{ vendor.distance_km }} km</b></span>{% endif %}
+      {% if vendor.outside_radius %}<span class="cap bad">Outside delivery area</span>{% endif %}
+    </span>
+  </span>
+  <span class="end acc b">View menu</span>
+</a>

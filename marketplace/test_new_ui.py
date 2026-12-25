@@ -22,7 +22,7 @@ class NewUIFoundationTests(TestCase):
         for needle in ('ui/ui.css', 'id="main"', 'rel="canonical"', 'name="description"',
                        'prefers-color-scheme', 'id="nav-location-input"', 'id="nav-hamburger"',
                        'id="foi-fab"', 'id="home-search-form"'):
-            self.assertIn(needle, html, needle)
+            self.assertTrue(needle in html, needle)
         self.assertNotIn('bootstrap', html.lower())
 
     def test_theme_follows_system_by_default(self):
@@ -50,8 +50,47 @@ class NewHomeTests(TestCase):
                        'id="id_search_lat"', 'id="id_search_lng"', 'id="id_search_city"',
                        'id="radius"', 'id="home-detect-btn"', 'id="radius-warning"',
                        'application/ld+json', '<h1'):
-            self.assertIn(needle, html, needle)
+            self.assertTrue(needle in html, needle)
         self.assertEqual(html.count('<h1'), 1)
 
     def test_home_with_location_renders(self):
         self.assertEqual(self.client.get(reverse('home') + '?lat=12.9&lng=77.6').status_code, 200)
+
+
+@override_settings(TEMPLATES=_v2_templates())
+class NewMarketplaceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from accounts.models import User, UserProfile
+        from vendor.models import Vendor
+        from menu.models import Category, FoodItem
+        cls.cust = User.objects.create_user(first_name='C', last_name='U', username='cust1', email='c@x.com', password='pass12345!x')
+        cls.cust.role = 2; cls.cust.is_active = True; cls.cust.save()
+        vu = User.objects.create_user(first_name='V', last_name='U', username='vend1', email='v@x.com', password='pass12345!x')
+        vu.role = 1; vu.is_active = True; vu.save()
+        vp, _ = UserProfile.objects.get_or_create(user=vu)
+        cls.vendor = Vendor.objects.create(user=vu, user_profile=vp, vendor_name='Test Kitchen', vendor_slug='test-kitchen', is_approved=True, vendor_license='x.jpg')
+        cat = Category.objects.create(vendor=cls.vendor, category_name='Mains', slug='mains')
+        cls.food = FoodItem.objects.create(vendor=cls.vendor, category=cat, food_title='Paneer Tikka', slug='paneer-tikka', price=180, is_available=True)
+
+    def test_listing_search_detail(self):
+        self.assertContains(self.client.get(reverse('marketplace')), 'Test Kitchen')
+        r = self.client.get(reverse('search') + '?rest_name=paneer')
+        self.assertContains(r, 'Paneer Tikka')
+        r = self.client.get(reverse('vendor_detail', args=['test-kitchen']))
+        html = r.content.decode()
+        for needle in ('class="add_to_cart"', 'id="qty-%d"' % self.food.id, 'cartQuantities', 'application/ld+json', 'id="menu-item-list-6272"'):
+            self.assertTrue(needle in html, needle)
+
+    def test_cart_checkout_place_order_render(self):
+        self.client.force_login(self.cust)
+        from marketplace.models import Cart
+        Cart.objects.create(user=self.cust, fooditems=self.food, quantity=2)
+        r = self.client.get(reverse('cart'))
+        for needle in ('id="subtotal"', 'id="grand_total"', 'id="empty-cart"', 'class="delete_cart', 'id="cart-item-'):
+            self.assertTrue(needle in r.content.decode(), needle)
+        r = self.client.get(reverse('checkout'))
+        html = r.content.decode()
+        for needle in ('id="checkout-form"', 'id="id_address"', 'id="delivery_lat"', 'id="paypal"', 'id="razorpay"', 'id="payment-method-error"'):
+            self.assertTrue(needle in html, needle)
+        self.assertEqual(self.client.get(reverse('place_order')).status_code in (200, 302), True)

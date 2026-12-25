@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Your cart | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+<section class="sec-s">
+  <div class="wrap">
+    <h1 style="font-size:44px;margin-bottom:24px">Your cart</h1>
+    <div class="grid side" style="gap:48px;align-items:start">
+      <div id="menu-item-list-6272">
+        {% if cart_items %}
+        <ul class="rlist" style="list-style:none;padding:0;margin:0">
+          {% for item in cart_items %}
+          <li id="cart-item-{{ item.id }}" class="dish">
+            <span class="tile" style="overflow:hidden;background:var(--t{% cycle '1' '2' '3' '4' '5' %})">
+              {% if item.fooditems.image %}<img src="{{ item.fooditems.image.url }}" alt="{{ item.fooditems.food_title }}" loading="lazy" style="width:100%;height:100%;object-fit:cover">{% else %}<span class="disp" style="font-size:30px">{{ item.fooditems.food_title|slice:":1"|upper }}</span>{% endif %}
+            </span>
+            <div style="min-width:0">
+              <h2 style="font-size:19px;margin-bottom:4px">{{ item.fooditems.food_title }}</h2>
+              <a class="sm acc b" href="{% url 'vendor_detail' item.fooditems.category.vendor.vendor_slug %}">{{ item.fooditems.category.vendor.vendor_name }}</a>
+              {% if item.fooditems.description %}<p class="muted sm" style="margin-top:6px;max-width:46ch">{{ item.fooditems.description|truncatechars:90 }}</p>{% endif %}
+            </div>
+            <div class="act" style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:10px">
+              <b style="font-size:17px">&#8377;{{ item.fooditems.price }}</b>
+              <div class="step">
+                <button type="button" class="decrease_cart" data-id="{{ item.fooditems.id }}" data-url="{% url 'decrease_cart' item.fooditems.id %}" aria-label="Remove one">&minus;</button>
+                <span id="qty-{{ item.fooditems.id }}">{{ item.quantity }}</span>
+                <button type="button" class="add_to_cart" data-id="{{ item.fooditems.id }}" data-url="{% url 'add_to_cart' item.fooditems.id %}" aria-label="Add one">+</button>
+              </div>
+              <button type="button" class="delete_cart btn sm quiet danger" data-id="{{ item.id }}" data-url="{% url 'delete_cart' item.id %}">Remove</button>
+              <span id="add-menu-loader-{{ item.fooditems.id }}"></span>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        <div id="empty-cart" {% if cart_items %}style="display:none"{% endif %} class="panel" style="text-align:center">
+          <h2 style="font-size:26px">Your cart is empty</h2>
+          <p class="muted" style="margin:8px 0 20px">Looks like you have not added anything yet.</p>
+          <a href="{% url 'marketplace' %}" class="btn primary">Browse restaurants</a>
+        </div>
+      </div>
+
+      <aside class="panel" style="position:sticky;top:96px">
+        <h2 style="font-size:22px;margin-bottom:14px">Your order</h2>
+        <div class="bill"><span class="muted">Subtotal</span><span>&#8377; <span id="subtotal">{{ subtotal }}</span></span></div>
+        {% for key, value in tax_dict.items %}{% for i, j in value.items %}
+        <div class="bill"><span class="muted">{{ key }} ({{ i }}%)</span><span>&#8377; <span id="tax-{{ key }}">{{ j }}</span></span></div>
+        {% endfor %}{% endfor %}
+        <div class="bill tot"><span>Total</span><span>&#8377; <span id="grand_total">{{ grand_total }}</span></span></div>
+        <a href="{% url 'checkout' %}" class="btn primary block lg" style="margin-top:16px">Proceed to checkout</a>
+        <p class="xs muted" style="margin-top:10px">Offers, coupons and wallet points are applied at checkout.</p>
+      </aside>
+    </div>
+  </div>
+</section>
+{% endblock %}

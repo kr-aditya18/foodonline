@@ -346,3 +346,8 @@ body.leaving main{opacity:.6;transition:opacity .15s}
 .crave .tile{font:600 24px var(--disp)}
 #radius-warning{display:none} #radius-warning.show{display:block;color:var(--ink)}
 .rrow{color:inherit}
+
+.menu-grid{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:48px;align-items:start}
+.menu-grid .side-nav{position:sticky;top:96px;display:flex;flex-direction:column}
+@media (max-width:880px){.menu-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+  .menu-grid .side-nav{position:sticky;top:72px;z-index:5;flex-direction:row;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}}

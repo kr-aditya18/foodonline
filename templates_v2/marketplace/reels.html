@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Reels | What people are eating on FoodOnline{% endblock %}
+{% block meta_description %}Photos from customers who ordered and reviewed. Scroll, then add the dish to your cart.{% endblock %}
+{% block content %}
+<section class="sec-s" style="padding-bottom:0">
+  <div class="wrap">
+    <h1 style="font-size:36px;text-align:center;margin-bottom:4px">Reels</h1>
+    <p class="muted" style="text-align:center;margin-bottom:16px">Photos from people who ordered and reviewed. Scroll, then add to cart.</p>
+    {% if reels and not has_location %}<div class="row" style="justify-content:center;margin-bottom:12px"><button type="button" class="btn sm quiet" id="reel-near">Show nearby first</button></div>{% endif %}
+    <div class="reels" id="reels" tabindex="0" aria-label="Food reels">
+      {% for item in reels %}
+      <article class="reel" style="background:#1c1814">
+        <img src="{{ item.review.image.url }}" alt="{{ item.food.food_title }}" {% if not forloop.first %}loading="lazy"{% endif %} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+        <div class="row" style="gap:8px;margin-bottom:10px"><span class="cap"><b>★ {{ item.review.rating }}</b></span>{% if item.distance_km is not None %}<span class="cap"><b>{{ item.distance_km }} km</b></span>{% endif %}</div>
+        <h2 style="font-size:26px;color:#fff">{{ item.food.food_title }} · ₹{{ item.food.price|floatformat:"-2" }}</h2>
+        <p style="color:#fff;opacity:.9;margin:4px 0 8px"><a href="{% url 'vendor_detail' item.vendor.vendor_slug %}" style="text-decoration:underline">{{ item.vendor.vendor_name }}</a></p>
+        <p style="color:#fff;margin-bottom:14px">{{ item.review.customer.first_name|default:"A customer" }}{% if item.review.comment %}: “{{ item.review.comment|truncatechars:120 }}”{% endif %}</p>
+        {% if item.is_open %}
+        <div class="row"><button type="button" class="btn primary add_to_cart" data-id="{{ item.food.id }}" data-url="{% url 'add_to_cart' item.food.id %}">Order this</button></div>
+        {% else %}<p style="color:#fff"><b>Closed right now</b></p>{% endif %}
+      </article>
+      {% empty %}
+      <div style="padding:80px 16px;text-align:center" class="muted">No food photos yet. Add one when you review your next order.</div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  var feed = document.getElementById('reels');
+  function fit() { feed.style.height = Math.max(360, window.innerHeight - (feed.getBoundingClientRect().top + window.scrollY) - 16) + 'px'; }
+  window.addEventListener('resize', fit); window.addEventListener('load', fit); fit();
+  var b = document.getElementById('reel-near');
+  if (b) b.addEventListener('click', function () {
+    if (!navigator.geolocation) { b.textContent = 'Location not supported'; return; }
+    b.textContent = 'Finding you…';
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      window.location.search = '?lat=' + pos.coords.latitude.toFixed(5) + '&lng=' + pos.coords.longitude.toFixed(5);
+    }, function () { b.textContent = 'Location unavailable'; });
+  });
+})();
+</script>
+{% endblock %}
