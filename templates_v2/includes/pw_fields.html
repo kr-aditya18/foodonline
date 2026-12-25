@@ -1,0 +1,17 @@
+<div class="field">
+  <label for="id_password">Password</label>
+  {{ form.password }}
+  <div class="pwd-strength-bar"><div class="pwd-strength-fill" id="pwd-strength-fill"></div></div>
+  <div class="pwd-criteria" id="pwd-criteria">
+    <div class="pwd-criteria-item unmet" id="crit-length">At least 8 characters</div>
+    <div class="pwd-criteria-item unmet" id="crit-upper">One uppercase letter (A to Z)</div>
+    <div class="pwd-criteria-item unmet" id="crit-lower">One lowercase letter (a to z)</div>
+    <div class="pwd-criteria-item unmet" id="crit-number">One number (0 to 9)</div>
+    <div class="pwd-criteria-item unmet" id="crit-special">One special character (!@#$...)</div>
+  </div>
+</div>
+<div class="field">
+  <label for="id_confirm_password">Confirm password</label>
+  {{ form.confirm_password }}
+  <div class="confirm-match-msg" id="confirm-match-msg" role="status"></div>
+</div>

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Log in | FoodOnline{% endblock %}
+{% block meta_description %}Log in to FoodOnline to order from local restaurants or manage your restaurant.{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap" style="max-width:480px">
+  <h1 style="font-size:38px;margin-bottom:8px">Log in</h1>
+  <p class="muted" style="margin-bottom:28px">Welcome back. Hungry?</p>
+  <form action="{% url 'login' %}" method="post" class="panel stack" style="--g:18px">
+    {% csrf_token %}
+    <div class="field"><label for="login-email">Email address</label><input id="login-email" type="email" name="email" placeholder="you@example.com" autocomplete="email" required></div>
+    <div class="field"><label for="login-password">Password</label><input id="login-password" type="password" name="password" placeholder="Your password" autocomplete="current-password" required></div>
+    <button type="submit" id="btn-next-restaurant-information" class="btn primary block lg">Log in</button>
+    <a href="{% url 'forgot_password' %}" class="sm acc b">Forgot your password?</a>
+  </form>
+  <p class="sm muted" style="margin-top:20px">New here? <a class="acc b" href="{% url 'registerUser' %}">Create an account</a> or <a class="acc b" href="{% url 'registerVendor' %}">register a restaurant</a>.</p>
+</div></section>
+{% endblock %}
