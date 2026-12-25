@@ -1,0 +1,10 @@
+/* Re-skin of the existing assistant widget (ids/classes from chatbot.js are unchanged). Loaded only with NEW_UI. */
+:root{--foi-dark:var(--ink);--foi-red:var(--accent);--foi-red-dk:var(--accent);--foi-radius:14px}
+#foi-fab{width:auto!important;height:48px!important;min-width:0;padding:0 20px 0 16px;border-radius:999px!important;background:var(--ink)!important;color:var(--bg)!important;display:inline-flex;align-items:center;gap:8px;box-shadow:none!important;border:0;font:600 15px var(--body);bottom:max(16px,env(safe-area-inset-bottom,0px))!important;right:max(16px,env(safe-area-inset-right,0px))!important;transition:transform .2s ease}
+#foi-fab:hover{transform:translateY(-2px)}
+#foi-fab svg{stroke:currentColor;fill:none}
+#foi-fab-dot{background:var(--accent)!important;box-shadow:none!important;animation:none!important}
+#foi-chat-window{border-radius:16px!important;border:1px solid var(--line)!important;box-shadow:var(--shadow)!important;font-family:var(--body)}
+#foi-chat-header{background:var(--ink)!important;color:var(--bg)!important}
+#foi-send-btn{background:var(--accent)!important;box-shadow:none!important}
+@media (max-width:520px){#foi-chat-window{left:8px!important;right:8px!important;bottom:8px!important;width:auto!important;max-width:none!important}}
