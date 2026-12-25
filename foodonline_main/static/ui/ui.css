@@ -323,3 +323,26 @@ main#main:focus{outline:none}
 .legacy-hide{display:none!important}
 body.leaving main{opacity:.6;transition:opacity .15s}
 @keyframes steam{to{stroke-dashoffset:-28}}
+
+/* ---------- assistant demo (home) ---------- */
+.m{max-width:86%;padding:10px 14px;border-radius:14px;font-size:15px}
+.m.bot{background:var(--surface2);align-self:flex-start} .m.me{background:var(--accent);color:var(--on-accent);align-self:flex-end}
+.steps{display:grid;gap:6px;align-self:flex-start;padding:10px 14px;border-radius:14px;background:var(--surface2);font-size:14px;color:var(--ink2)}
+.steps div{display:flex;gap:8px;align-items:center;animation:fadeUp .3s ease both} .steps .ok{color:var(--ok)} .steps .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--ink);animation:spin .7s linear infinite}
+.rich{align-self:stretch;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface);animation:fadeUp .4s ease both}
+.rich .dots{display:flex;margin-top:10px} .rich .dots i{flex:1;height:4px;background:var(--line);margin-right:3px;border-radius:3px} .rich .dots i.on,.rich .dots i.now{background:var(--accent)}
+.cdemo{background:var(--surface);color:var(--ink);border-radius:14px;padding:18px;display:grid;gap:10px;min-height:300px;align-content:start}
+.cdemo .m{max-width:88%;padding:10px 14px;border-radius:14px;font-size:15px;opacity:0}
+.cdemo .m.me{background:var(--accent);color:#fff;align-self:flex-end;justify-self:end;border-bottom-right-radius:4px;animation:c1 10s infinite}
+.cdemo .m.bot{background:var(--surface2);border-bottom-left-radius:4px;animation:c3 10s infinite}
+.cdemo .steps{opacity:0;animation:c2 10s infinite}
+.cdemo .rich{opacity:0;animation:c4 10s infinite}
+.cdemo .fake{display:block;text-align:center;margin-top:10px;background:var(--accent);color:#fff;border-radius:8px;padding:10px;font-weight:600;font-size:15px}
+@keyframes c1{0%,3%{opacity:0;transform:translateY(10px)}8%,90%{opacity:1;transform:none}96%,100%{opacity:0}}
+@keyframes c2{0%,14%{opacity:0;transform:translateY(10px)}18%,34%{opacity:1;transform:none}38%,100%{opacity:0}}
+@keyframes c3{0%,38%{opacity:0;transform:translateY(10px)}43%,90%{opacity:1;transform:none}96%,100%{opacity:0}}
+@keyframes c4{0%,50%{opacity:0;transform:translateY(10px)}56%,90%{opacity:1;transform:none}96%,100%{opacity:0}}
+.crave a{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;font-size:14px;font-weight:500;min-height:44px}
+.crave .tile{font:600 24px var(--disp)}
+#radius-warning{display:none} #radius-warning.show{display:block;color:var(--ink)}
+.rrow{color:inherit}
