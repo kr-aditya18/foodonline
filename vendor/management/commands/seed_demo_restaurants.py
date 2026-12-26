@@ -1,6 +1,6 @@
 """Create (or remove) demo restaurants so the marketplace is not empty.
 
-    python manage.py seed_demo_restaurants                 # 25 restaurants: Delhi, Gurugram, Noida, Greater Noida, Bangalore
+    python manage.py seed_demo_restaurants                 # 6 restaurants (Delhi, Gurugram, Noida, Greater Noida, Bangalore), each delivering up to 50 km
     python manage.py seed_demo_restaurants --city Delhi    # only one city
     python manage.py seed_demo_restaurants --remove        # delete every demo restaurant again
 
@@ -105,40 +105,28 @@ CITIES = {
     'Bangalore': (12.9784, 77.6408, 'Bengaluru', 'Karnataka'),
 }
 
-# name, city, cuisine, tagline, delivery radius km, logo picture
+# name, city, cuisine, tagline, delivery radius km, logo picture. Six restaurants, each delivering up to 50 km.
 RESTAURANTS = [
-    ('Dilli Darbar', 'Delhi', 'north', 'North Indian and Mughlai', 12, 'curry'),
-    ('Chandni Chowk Chaat House', 'Delhi', 'street', 'Street food and parathas', 8, 'idli'),
-    ('Old Delhi Biryani Co.', 'Delhi', 'biryani', 'Biryani and kebabs', 12, 'biryani'),
-    ('Connaught Coffee Room', 'Delhi', 'cafe', 'Cafe, coffee and bakes', 8, 'coffee'),
-    ('Rajouri Roll Station', 'Delhi', 'burgers', 'Burgers, rolls and shakes', 10, 'burger'),
-    ('Cyber Tandoor', 'Gurugram', 'north', 'Tandoor and North Indian', 12, 'kebab'),
-    ('Millennium Pizzeria', 'Gurugram', 'italian', 'Wood-fired pizza and pasta', 12, 'pizza'),
-    ('Wok This Way', 'Gurugram', 'chinese', 'Chinese, momos and noodles', 10, 'noodles'),
-    ('The Green Plate', 'Gurugram', 'healthy', 'Salads, bowls and juices', 8, 'salad'),
-    ('Golf Course Road Creamery', 'Gurugram', 'dessert', 'Cakes, ice cream and shakes', 8, 'icecream'),
-    ('Sector 18 Burger Co.', 'Noida', 'burgers', 'Burgers and fries', 10, 'burger'),
-    ('Noida Dosa Plaza', 'Noida', 'south', 'South Indian', 10, 'dosa'),
-    ('Brew Lab Cafe', 'Noida', 'cafe', 'Coffee and sandwiches', 8, 'coffee'),
-    ('Momo Station', 'Noida', 'chinese', 'Momos and Chinese', 10, 'momos'),
-    ('Sweet Bengal Desserts', 'Noida', 'dessert', 'Mithai, cakes and shakes', 8, 'dessert'),
-    ('Knowledge Park Kitchen', 'Greater Noida', 'north', 'Home-style North Indian', 10, 'thali'),
-    ('Pizza Junction GN', 'Greater Noida', 'italian', 'Pizza, pasta and garlic bread', 12, 'pizza'),
-    ('Alpha Biryani House', 'Greater Noida', 'biryani', 'Biryani and kebabs', 10, 'biryani'),
-    ('Campus Chai and Chaat', 'Greater Noida', 'street', 'Chaat, chai and parathas', 8, 'tea'),
-    ('Namma Dosa House', 'Bangalore', 'south', 'Dosa, idli and filter coffee', 10, 'idli'),
-    ('Indiranagar Brew Works', 'Bangalore', 'cafe', 'Specialty coffee and bakes', 8, 'coffee'),
-    ('MG Road Biryani Co.', 'Bangalore', 'biryani', 'Dum biryani and kebabs', 12, 'biryani'),
-    ('Koramangala Wood Fired', 'Bangalore', 'italian', 'Pizza, pasta and salads', 10, 'pizza'),
-    ('Lalbagh Healthy Kitchen', 'Bangalore', 'healthy', 'Bowls, wraps and smoothies', 8, 'salad'),
-    ('Church Street Chinese', 'Bangalore', 'chinese', 'Noodles, momos and soups', 10, 'noodles'),
+    ('Dilli Darbar', 'Delhi', 'north', 'North Indian and Mughlai', 50, 'curry'),
+    ('Millennium Pizzeria', 'Gurugram', 'italian', 'Wood-fired pizza and pasta', 50, 'pizza'),
+    ('Wok This Way', 'Noida', 'chinese', 'Chinese, momos and noodles', 50, 'noodles'),
+    ('Alpha Biryani House', 'Greater Noida', 'biryani', 'Biryani and kebabs', 50, 'biryani'),
+    ('Namma Dosa House', 'Bangalore', 'south', 'Dosa, idli and filter coffee', 50, 'dosa'),
+    ('Indiranagar Brew Works', 'Bangalore', 'cafe', 'Coffee, burgers and bakes', 50, 'coffee'),
 ]
+
+# Real photos live in static/ui/food/<name>.jpg. A dish whose picture name has no file yet borrows the closest
+# real photo. To give it its own photo later, just add static/ui/food/<name>.jpg (no code change).
+FALLBACK = {'kebab': 'curry', 'wrap': 'burger', 'sandwich': 'burger', 'fries': 'burger', 'thali': 'curry',
+            'momos': 'noodles', 'idli': 'dosa', 'tea': 'coffee', 'icecream': 'dessert', 'juice': 'salad'}
 
 
 def _img(name):
     path = finders.find('ui/food/%s.jpg' % name)
     if not path:
         path = str(Path(settings.BASE_DIR) / 'foodonline_main' / 'static' / 'ui' / 'food' / ('%s.jpg' % name))
+    if not Path(path).exists() and name in FALLBACK:
+        return _img(FALLBACK[name])
     return ContentFile(Path(path).read_bytes(), name='%s.jpg' % name)
 
 
