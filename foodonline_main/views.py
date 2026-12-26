@@ -36,3 +36,16 @@ def home(request):
         'popular_dishes': popular_dishes(),
     }
     return render(request, 'home.html', context)
+
+def for_restaurants(request):
+    """Landing page that explains the platform to restaurant owners.
+
+    The page only exists in the new UI (templates_v2). With the old UI it simply
+    sends people to the normal restaurant registration form.
+    """
+    from django.shortcuts import redirect
+    from django.template import TemplateDoesNotExist
+    try:
+        return render(request, 'for_restaurants.html')
+    except TemplateDoesNotExist:
+        return redirect('registerVendor')

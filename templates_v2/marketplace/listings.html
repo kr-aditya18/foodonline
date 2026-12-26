@@ -1,22 +1,17 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Restaurants near you | FoodOnline{% endblock %}
 {% block meta_description %}Browse {{ vendor_count }} restaurant{{ vendor_count|pluralize }} on FoodOnline. See who is open, how far they are and order online.{% endblock %}
 {% block content %}
-<section class="sec-s">
-  <div class="wrap">
-    <h1 style="font-size:44px;margin-bottom:8px">Restaurants</h1>
-    <p class="muted" style="margin-bottom:24px">{{ vendor_count }} restaurant{{ vendor_count|pluralize }} found</p>
-    <form action="{% url 'search' %}" method="GET" class="row" style="margin-bottom:20px;align-items:flex-end">
-      <div class="field" style="flex:1 1 320px;max-width:460px"><label for="mq">Search restaurants and dishes</label><input id="mq" type="text" name="rest_name" placeholder="Biryani, pizza, coffee"></div>
-      <button class="btn primary" type="submit">Search</button>
-    </form>
-    <div class="rlist">
-      {% for item in vendor_list %}{% cycle '1' '2' '3' '4' '5' as tnt silent %}{% include "includes/rest_row.html" with vendor=item.vendor is_open=item.is_open tint=tnt %}{% empty %}<p class="muted" style="padding:32px 0">No restaurants found.</p>{% endfor %}
-    </div>
-    <div class="panel" style="margin-top:40px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center">
-      <div><b class="disp" style="font-size:20px">Not listed?</b><p class="muted sm">Is your restaurant not on FoodOnline yet?</p></div>
-      <a href="{% url 'registerVendor' %}" class="btn primary">Add your restaurant</a>
-    </div>
+<section class="sec-s"><div class="wrap">
+  <h1 style="font-size:44px;margin-bottom:8px">Marketplace</h1>
+  <p class="muted" style="margin-bottom:24px" id="cnt">{{ vendor_count }} restaurant{{ vendor_count|pluralize }}</p>
+  <div class="row between" style="margin-bottom:20px">
+    <form action="{% url 'search' %}" method="GET" class="field" style="flex:1 1 320px;max-width:460px"><label for="mq">Search restaurants and dishes</label><input id="mq" type="text" name="rest_name" placeholder="Biryani, pizza, coffee"></form>
+    {% include "includes/chips.html" %}
   </div>
-</section>
+  <div class="rlist" id="rl">{% for item in vendor_list %}{% include "includes/rest_row.html" %}{% endfor %}</div>
+  <p id="rl-empty" class="muted" style="padding:32px 0;{% if vendor_list %}display:none{% endif %}">No restaurants match. Try another word or filter.</p>
+</div></section>
 {% endblock %}
+{% block extra_js %}<script src="{% static 'ui/list.js' %}"></script>{% endblock %}

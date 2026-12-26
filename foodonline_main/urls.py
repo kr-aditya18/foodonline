@@ -27,6 +27,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('health/', health_check),
     path('', views.home, name='home'),
+    path('for-restaurants/', views.for_restaurants, name='for_restaurants'),
     path('accounts/', include('accounts.urls')),
     path('vendor/', include('vendor.urls')),
     path('marketplace/', include('marketplace.urls')),

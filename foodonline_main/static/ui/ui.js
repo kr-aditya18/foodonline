@@ -94,6 +94,28 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initReveal); else initReveal();
 
+  /* headline: words rise in one by one (skipped for reduced motion) */
+  function splitWords() {
+    if (reduce) return;
+    document.querySelectorAll('.hero').forEach(function (h) {
+      var i = 0;
+      (function walk(n) {
+        Array.prototype.slice.call(n.childNodes).forEach(function (c) {
+          if (c.nodeType === 3) {
+            var f = document.createDocumentFragment();
+            c.nodeValue.split(/(\s+)/).forEach(function (t) {
+              if (!t) return;
+              if (/^\s+$/.test(t)) { f.appendChild(document.createTextNode(' ')); return; }
+              var sp = document.createElement('span'); sp.className = 'w'; sp.style.setProperty('--i', i++); sp.textContent = t; f.appendChild(sp);
+            });
+            n.replaceChild(f, c);
+          } else if (c.nodeType === 1) walk(c);
+        });
+      })(h);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', splitWords); else splitWords();
+
   /* alert() from legacy scripts becomes a toast */
   window.alert = function (m) { toast('error', String(m)); };
   window.UI = { toast: toast, modal: modal, closeModal: closeModal, showLoader: showLoader, hideLoader: hideLoader };

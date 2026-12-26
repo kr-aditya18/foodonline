@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static ui_extras %}
 {% block title %}FoodOnline | Order from local restaurants near you{% endblock %}
 {% block meta_description %}Find restaurants that deliver to your door, search by dish or area, get 50% off your first 3 orders and pay online. Or just ask the FoodOnline assistant.{% endblock %}
 {% block json_ld %}
@@ -7,103 +7,92 @@
 {% endblock %}
 
 {% block content %}
-<section class="sec herowrap hot">
-  <div class="plate-bg" aria-hidden="true"></div>
-  <div class="wrap">
-    <h1 class="hero" style="font-size:60px;line-height:1.05;margin-bottom:22px">Hot food from <span class="grad">kitchens near you.</span></h1>
-    <div class="grid split" style="align-items:end">
-      <div>
-        <p style="font-size:20px;max-width:54ch;margin-bottom:28px">Pick a restaurant that delivers to your door, or tell the assistant what you feel like and add it to your cart in one tap. Pay by card, PayPal or wallet points.</p>
-        <form action="{% url 'search' %}" method="GET" id="home-search-form" class="stack" style="--g:12px">
-          <div class="row" style="align-items:flex-end;gap:12px">
-            <div class="field" style="flex:1 1 200px">
-              <label for="id_rest_name">Restaurant or dish</label>
-              <input type="text" name="rest_name" id="id_rest_name" placeholder="Biryani, dosa, cold coffee" value="{{ request.GET.rest_name }}">
-            </div>
-            <div class="field" style="flex:1 1 220px;position:relative">
-              <label for="id_search_location">Delivery area</label>
-              <input type="text" name="address" id="id_search_location" placeholder="City or area" value="{{ request.GET.address }}" autocomplete="off" style="padding-right:52px">
-              <input type="hidden" name="city" id="id_search_city">
-              <input type="hidden" name="lat" id="id_search_lat">
-              <input type="hidden" name="lng" id="id_search_lng">
-              <button type="button" id="home-detect-btn" title="Use my current location" aria-label="Use my current location" class="icon-btn" style="position:absolute;right:4px;bottom:4px;width:40px;height:40px;border:0;color:var(--ink)"><i class="icon-target5"></i></button>
-            </div>
-            <div class="field" style="flex:0 1 150px;min-width:130px">
-              <label for="radius">Within</label>
-              <select name="radius" id="radius">
-                <option value="" selected>Any</option>
-                <option value="5">5 km</option><option value="10">10 km</option><option value="15">15 km</option>
-                <option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option><option value="300">300 km</option>
-              </select>
-            </div>
-            <button type="submit" class="btn primary lg">Find food</button>
+{% if active_order %}
+<div style="background:var(--surface2);border-bottom:1px solid var(--line)"><div class="wrap row between" style="padding-top:12px;padding-bottom:12px">
+  <div class="sm">{% include "includes/status.html" with status=active_order.status %} &nbsp;Order #{{ active_order.order_number }}</div>
+  <a class="btn sm" href="{% url 'order_detail' active_order.order_number %}">Track order</a>
+</div></div>
+{% endif %}
+
+<section class="sec herowrap hot"><div class="plate-bg" aria-hidden="true"></div><div class="wrap">
+  <h1 class="hero" style="font-size:60px;line-height:1.05;margin-bottom:22px">Hot food from <span class="grad">kitchens near you.</span></h1>
+  <div class="grid split" style="align-items:end">
+    <div>
+      <p style="font-size:20px;max-width:54ch;margin-bottom:28px">Pick a restaurant that delivers to your door, or tell the assistant what you feel like and add it to your cart in one tap. Pay by card, PayPal or wallet points.</p>
+      <form action="{% url 'search' %}" method="GET" id="home-search-form">
+        <div class="row" style="align-items:flex-end;gap:12px">
+          <div class="field" style="flex:1 1 220px;position:relative">
+            <label for="id_search_location">Delivery address</label>
+            <input type="text" name="address" id="id_search_location" placeholder="City or area" value="{{ request.GET.address }}" autocomplete="off" style="padding-right:48px">
+            <input type="hidden" name="city" id="id_search_city"><input type="hidden" name="lat" id="id_search_lat"><input type="hidden" name="lng" id="id_search_lng">
+            <button type="button" id="home-detect-btn" title="Use my current location" aria-label="Use my current location" style="position:absolute;right:4px;bottom:4px;width:40px;height:40px;border:0;background:transparent;color:var(--ink2);cursor:pointer"><i class="icon-target5"></i></button>
           </div>
-          <div id="radius-warning" class="note" role="alert">Set a location first (type an area or tap the target button) so the distance filter has a starting point.</div>
-          <p class="xs">Distances are straight-line and shown as about. Each restaurant sets how far it delivers.</p>
-        </form>
+          <div class="field" style="flex:1 1 200px"><label for="id_rest_name">Restaurant or dish</label><input type="text" name="rest_name" id="id_rest_name" placeholder="Biryani, dosa, cold coffee" value="{{ request.GET.rest_name }}"></div>
+          <button class="btn primary lg" type="submit">Find food</button>
+        </div>
+        <div class="row" style="gap:10px;margin-top:12px;align-items:center"><label for="radius" class="xs" style="font-weight:600">Only show restaurants within</label><select name="radius" id="radius" style="height:36px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:0 10px;font:inherit"><option value="" selected>Any distance</option><option value="5">5 km</option><option value="10">10 km</option><option value="15">15 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option><option value="300">300 km</option></select></div>
+        <div id="radius-warning" class="note" role="alert" style="margin-top:10px">Set a delivery address first (type an area or tap the target button) so the distance filter has a starting point.</div>
+        <p class="xs" style="margin-top:12px">Distances are straight-line and shown as about. Each restaurant sets how far it delivers.</p>
+      </form>
+    </div>
+    <aside class="panel">
+      <p class="disp" style="font-size:34px;line-height:1.08;margin-bottom:10px">50% off your first 3 orders</p>
+      <p class="muted sm" style="margin-bottom:18px">Up to ₹100 off each order, on food worth ₹149 or more. The restaurant still receives the full amount.</p>
+      <p class="sm" style="padding-top:16px;border-top:1px solid var(--line)"><b>200 wallet points</b> when you sign up. Use them on up to half of any bill.</p>
+    </aside>
+  </div>
+</div></section>
+
+{% if popular_dishes %}
+<div class="marq" aria-hidden="true"><div class="track">
+  {% for pass in "ab" %}{% for f in popular_dishes %}<span>{% icon f.vendor.vendor_name|add:' '|add:f.category.category_name|vicon 20 %}{{ f.food_title }}</span>{% endfor %}{% endfor %}
+</div></div>
+{% endif %}
+
+<section style="padding:56px 0"><div class="wrap">
+  <h2 style="font-size:26px;margin-bottom:16px">What are you craving?</h2>
+  <div class="crave">
+    <a href="{% url 'search' %}?rest_name=Biryani"><span class="tile" style="background:var(--t1)">{% icon "bowl" 28 %}</span>Biryani</a>
+    <a href="{% url 'search' %}?rest_name=Dosa"><span class="tile" style="background:var(--t5)">{% icon "flame" 28 %}</span>Dosa</a>
+    <a href="{% url 'search' %}?rest_name=Pizza"><span class="tile" style="background:var(--t2)">{% icon "slice" 28 %}</span>Pizza</a>
+    <a href="{% url 'search' %}?rest_name=Coffee"><span class="tile" style="background:var(--t4)">{% icon "cup" 28 %}</span>Coffee</a>
+    <a href="{% url 'search' %}?rest_name=Salad"><span class="tile" style="background:var(--t3)">{% icon "leaf" 28 %}</span>Salads</a>
+    <a href="{% url 'search' %}?rest_name=Curry"><span class="tile" style="background:var(--t2)">{% icon "flame" 28 %}</span>Curries</a>
+  </div>
+</div></section>
+
+<section style="padding-bottom:72px"><div class="wrap">
+  <div class="row between" style="align-items:flex-end;margin-bottom:20px">
+    <div><h2 style="font-size:34px">{% if has_location %}Closest to you{% else %}Restaurants to try{% endif %}</h2><p class="muted" style="margin-top:6px" id="cnt">{{ vendor_list|length }} restaurant{{ vendor_list|length|pluralize }}</p></div>
+    {% include "includes/chips.html" %}
+  </div>
+  <div class="rlist" id="rl">
+    {% for item in vendor_list %}{% include "includes/rest_row.html" %}{% endfor %}
+  </div>
+  <p id="rl-empty" class="muted" style="padding:32px 0;{% if vendor_list %}display:none{% endif %}">No restaurants match. Try another filter.</p>
+  <p style="margin-top:20px"><a class="btn quiet" href="{% url 'marketplace' %}">See all restaurants</a></p>
+</div></section>
+
+{% if popular_dishes %}
+<section style="padding-bottom:72px"><div class="wrap">
+  <h2 style="font-size:34px;margin-bottom:6px">Ordered again and again</h2>
+  <p class="muted" style="margin-bottom:24px">The dishes people keep coming back to.</p>
+  <div class="grid g4 keep2">
+    {% for f in popular_dishes %}
+    <a class="rcard" data-tilt href="{% url 'vendor_detail' f.vendor.vendor_slug %}">
+      <div class="tile" style="aspect-ratio:4/3;margin-bottom:12px;background:var(--t{{ f.id|tint }});display:flex;align-items:center;justify-content:center;overflow:hidden">
+        {% if f.image %}<img src="{{ f.image.url }}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">{% else %}{% icon f.vendor.vendor_name|add:' '|add:f.food_title|vicon 40 %}{% endif %}
       </div>
-      <aside class="panel">
-        <p class="disp" style="font-size:34px;line-height:1.08;margin-bottom:10px">50% off your first 3 orders</p>
-        <p class="muted sm" style="margin-bottom:18px">Up to ₹100 off each order, on food worth ₹149 or more. The restaurant still receives the full amount.</p>
-        <p class="sm" style="padding-top:16px;border-top:1px solid var(--line)"><b>200 wallet points</b> when you sign up. Use them on up to half of any bill.</p>
-      </aside>
-    </div>
+      <h3 style="font-size:18px">{{ f.food_title }}</h3>
+      <p class="muted sm" style="margin:2px 0 8px">{{ f.vendor.vendor_name }}</p>
+      <div class="row" style="gap:6px"><span class="cap"><b>{{ f.sold }}</b> sold</span><span class="cap"><b>₹{{ f.price|floatformat:"-2" }}</b></span></div>
+    </a>
+    {% endfor %}
   </div>
-</section>
+</div></section>
+{% endif %}
 
-<section style="padding:56px 0 24px">
-  <div class="wrap">
-    <h2 style="font-size:26px;margin-bottom:16px">What are you craving?</h2>
-    <div class="crave" role="list">
-      <a role="listitem" href="{% url 'search' %}?rest_name=Biryani"><span class="tile" style="background:var(--t1)">B</span>Biryani</a>
-      <a role="listitem" href="{% url 'search' %}?rest_name=Pizza"><span class="tile" style="background:var(--t2)">P</span>Pizza</a>
-      <a role="listitem" href="{% url 'search' %}?rest_name=Dosa"><span class="tile" style="background:var(--t3)">D</span>Dosa</a>
-      <a role="listitem" href="{% url 'search' %}?rest_name=Burger"><span class="tile" style="background:var(--t4)">B</span>Burger</a>
-      <a role="listitem" href="{% url 'search' %}?rest_name=Coffee"><span class="tile" style="background:var(--t5)">C</span>Coffee</a>
-      <a role="listitem" href="{% url 'search' %}?rest_name=Thali"><span class="tile" style="background:var(--t1)">T</span>Thali</a>
-      <a role="listitem" href="{% url 'search' %}?rest_name=Noodles"><span class="tile" style="background:var(--t3)">N</span>Noodles</a>
-      <a role="listitem" href="{% url 'search' %}?rest_name=Dessert"><span class="tile" style="background:var(--t2)">D</span>Dessert</a>
-    </div>
-  </div>
-</section>
-
-<section style="padding:24px 0 72px">
-  <div class="wrap">
-    <div class="row between" style="align-items:flex-end;margin-bottom:20px">
-      <div>
-        <h2 style="font-size:34px">{% if has_location %}Closest to you{% else %}Restaurants to try{% endif %}</h2>
-        <p class="muted" style="margin-top:6px">{{ vendor_list|length }} restaurant{{ vendor_list|length|pluralize }}</p>
-      </div>
-      <a class="btn quiet" href="{% url 'marketplace' %}">See all restaurants</a>
-    </div>
-    <div class="rlist">
-      {% for item in vendor_list %}
-      {% with vendor=item.vendor is_open=item.is_open %}
-      <a class="rrow" href="{% url 'vendor_detail' vendor.vendor_slug %}">
-        <span class="tile" style="overflow:hidden;background:var(--t{% cycle "1" "2" "3" "4" "5" %})">
-          {% if vendor.user_profile.profile_picture %}<img src="{{ vendor.user_profile.profile_picture.url }}" alt="" loading="lazy" width="72" height="72" style="width:100%;height:100%;object-fit:cover">{% else %}<span class="disp" style="font-size:26px">{{ vendor.vendor_name|slice:":1"|upper }}</span>{% endif %}
-        </span>
-        <span style="min-width:0">
-          <b class="disp" style="font-size:20px;display:block">{{ vendor }}</b>
-          {% if vendor.user_profile.city %}<span class="muted sm">{{ vendor.user_profile.city }}{% if vendor.user_profile.state %}, {{ vendor.user_profile.state }}{% endif %}</span>{% endif %}
-          <span class="row" style="gap:8px;margin-top:8px">
-            <span class="cap {% if is_open %}ok{% else %}bad{% endif %}"><b>{% if is_open %}Open{% else %}Closed{% endif %}</b></span>
-            {% if vendor.distance_km %}<span class="cap">about <b>{{ vendor.distance_km }} km</b></span>{% endif %}
-            {% if vendor.outside_radius %}<span class="cap bad">Outside delivery area</span>{% endif %}
-          </span>
-        </span>
-        <span class="end acc b">View menu</span>
-      </a>
-      {% endwith %}
-      {% empty %}
-      <p class="muted" style="padding:32px 0">No restaurants found yet. Check back soon.</p>
-      {% endfor %}
-    </div>
-  </div>
-</section>
-
-<section class="hot">
-  <div class="plate-bg r2" aria-hidden="true"></div>
+<section class="hot"><div class="plate-bg r2" aria-hidden="true"></div>
   <div class="wrap sec grid split" style="align-items:center">
     <div>
       <h2 style="font-size:42px;line-height:1.08;margin-bottom:14px">Just tell the assistant what you want.</h2>
@@ -112,34 +101,25 @@
     </div>
     <div class="cdemo" aria-hidden="true">
       <div class="m me">order paneer tikka</div>
-      <div class="steps"><div>Finding the dish</div><div>Checking it delivers to you</div><div>Adding it to your cart</div></div>
+      <div class="steps"><div>{% icon "check" 14 %} Finding the dish</div><div>{% icon "check" 14 %} Checking it delivers to you</div><div><span class="spin"></span> Adding it to your cart</div></div>
       <div class="m bot">Added <b>1 × Paneer tikka</b> to your cart.</div>
       <div class="rich"><div class="row between"><b>Your cart</b><span class="muted sm">1 item</span></div><span class="fake">Go to checkout</span></div>
     </div>
   </div>
 </section>
 
-<section style="background:var(--ink);color:var(--bg)">
-  <div class="wrap sec grid split" style="align-items:center">
-    <div>
-      <h2 style="font-size:42px;line-height:1.08;margin-bottom:14px">See what people are eating.</h2>
-      <p style="max-width:50ch;opacity:.85">Reels are photos from customers who reviewed a dish after ordering. Tap one and add the dish to your cart.</p>
-    </div>
-    <div class="row" style="justify-content:flex-end"><a class="btn" href="{% url 'reels' %}" style="border-color:var(--bg);color:var(--bg)">Open reels</a></div>
-  </div>
-</section>
+<section style="background:var(--ink);color:var(--bg)"><div class="wrap sec grid split" style="align-items:center">
+  <div><h2 style="font-size:42px;line-height:1.08;margin-bottom:14px">See what people are eating.</h2><p style="max-width:50ch;opacity:.85">Reels are photos from customers who reviewed a dish after ordering. Tap one and add the dish to your cart.</p></div>
+  <div class="row" style="justify-content:flex-end"><a class="btn" href="{% url 'reels' %}" style="border-color:var(--bg);color:var(--bg)">Open reels</a></div>
+</div></section>
 
 {% if not user.is_authenticated %}
-<section class="hot">
-  <div class="plate-bg" aria-hidden="true"></div>
+<section class="hot"><div class="plate-bg" aria-hidden="true"></div>
   <div class="wrap sec grid split" style="align-items:center">
-    <div>
-      <h2 style="font-size:42px;line-height:1.08;margin-bottom:12px">Run a kitchen? List it here.</h2>
-      <p style="max-width:52ch;font-size:18px">Pin your exact spot on the map, choose how far you deliver and manage every order from one screen. Your full food amount is paid to you even when a customer has an offer.</p>
-    </div>
-    <div class="row" style="justify-content:flex-end"><a class="btn primary lg" href="{% url 'registerVendor' %}">Register your restaurant</a></div>
+    <div><h2 style="font-size:42px;line-height:1.08;margin-bottom:12px">Run a kitchen? List it here.</h2><p style="max-width:52ch;font-size:18px">Pin your exact spot on the map, choose how far you deliver and manage every order from one screen. Your full food amount is paid to you even when a customer has an offer.</p></div>
+    <div class="row" style="justify-content:flex-end"><a class="btn primary lg" href="{% url 'for_restaurants' %}">See how it works</a></div>
   </div>
 </section>
 {% endif %}
 {% endblock %}
-{% block extra_js %}<script src="{% static 'ui/home.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'ui/home.js' %}"></script><script src="{% static 'ui/list.js' %}"></script>{% endblock %}

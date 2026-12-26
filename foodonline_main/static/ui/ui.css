@@ -100,8 +100,7 @@ header.top .wrap{height:72px;display:flex;align-items:center;gap:24px}
 .bill{display:flex;justify-content:space-between;gap:16px;font-size:15px;padding:4px 0}
 .bill.tot{font-weight:600;font-size:19px;padding-top:12px;margin-top:8px;border-top:1px solid var(--line)}
 .crave{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}
-.crave button{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;background:none;border:0;cursor:pointer;font-size:14px;font-weight:500}
-.crave .tile{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.crave button,.crave .tile{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
 .tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:12px 16px;font-weight:500;cursor:pointer;color:var(--ink2);white-space:nowrap}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
@@ -342,8 +341,6 @@ body.leaving main{opacity:.6;transition:opacity .15s}
 @keyframes c2{0%,14%{opacity:0;transform:translateY(10px)}18%,34%{opacity:1;transform:none}38%,100%{opacity:0}}
 @keyframes c3{0%,38%{opacity:0;transform:translateY(10px)}43%,90%{opacity:1;transform:none}96%,100%{opacity:0}}
 @keyframes c4{0%,50%{opacity:0;transform:translateY(10px)}56%,90%{opacity:1;transform:none}96%,100%{opacity:0}}
-.crave a{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;font-size:14px;font-weight:500;min-height:44px}
-.crave .tile{font:600 24px var(--disp)}
 #radius-warning{display:none} #radius-warning.show{display:block;color:var(--ink)}
 .rrow{color:inherit}
 
@@ -379,3 +376,9 @@ body.leaving main{opacity:.6;transition:opacity .15s}
   .table-stack tr{display:block;border-bottom:1px solid var(--line);padding:10px 0}.table-stack td{display:flex;justify-content:space-between;border:0;padding:4px 0}
   .table-stack td:before{content:attr(data-l);color:var(--ink2);font-size:13px}}
 .tl.cancelled .st.done:before{background:var(--bad)}
+
+.locchip input{border:0;background:transparent;font:inherit;color:inherit;width:190px;height:36px;padding:0;outline:none;text-overflow:ellipsis}
+.locchip{position:relative}
+.locchip .detect-btn{border:0;background:transparent;color:var(--ink2);width:32px;height:32px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.locchip #nav-suggestions{top:44px;left:-12px;width:340px;right:auto}
+.wallet-cap{cursor:pointer}

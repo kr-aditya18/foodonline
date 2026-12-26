@@ -18,3 +18,19 @@
   var md = document.getElementById('nav-detect-btn-mobile'), dd = document.getElementById('nav-detect-btn');
   if (md && dd) md.addEventListener('click', function () { dd.click(); });
 })();
+/* Small pop-up menus: <button data-pop="id"> opens <div id="id" class="menu-pop"> */
+(function () {
+  function closeAll(except) {
+    document.querySelectorAll('.menu-pop:not([hidden])').forEach(function (m) {
+      if (m === except) return; m.hidden = true;
+      var b = document.querySelector('[data-pop="' + m.id + '"]'); if (b) b.setAttribute('aria-expanded', 'false');
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pop]');
+    if (!b) { if (!e.target.closest('.menu-pop')) closeAll(); return; }
+    var m = document.getElementById(b.getAttribute('data-pop')); if (!m) return;
+    closeAll(m); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden));
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAll(); });
+})();
