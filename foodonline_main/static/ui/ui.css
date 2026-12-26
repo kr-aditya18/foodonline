@@ -395,3 +395,10 @@ body.leaving main{opacity:.6;transition:opacity .15s}
 .nitem.unread b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:8px}
 @media (max-width:520px){.bell-pop{position:fixed;left:12px;right:12px;top:68px;width:auto}}
 .badge[hidden]{display:none!important}
+
+/* craving row: picture circles, label centred under each */
+.crave{gap:20px;padding:4px 2px 8px}
+.crave a{flex:none;display:flex;flex-direction:column;align-items:center;gap:10px;width:96px;scroll-snap-align:start;text-align:center;font-weight:500}
+.crave a img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:1px solid var(--line);transition:transform .25s ease}
+.crave a:hover img{transform:scale(1.06)}
+@media (max-width:520px){.crave{gap:14px}.crave a{width:80px}.crave a img{width:80px;height:80px}}
