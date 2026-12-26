@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Manage your restaurant | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">{% endblock %}
+{% block content %}
+{% include "includes/v_shell_open.html" %}
+    <h1 style="font-size:30px;margin-bottom:16px">Manage your restaurant</h1>
+    <form action="{% url 'vprofile' %}" method="POST" enctype="multipart/form-data" class="panel stack" style="--g:18px">
+      {% csrf_token %}
+      <div class="grid g2" style="--g:18px">
+        <div class="field"><label>Logo</label>
+          <img src="{% if profile.profile_picture %}{{ profile.profile_picture.url }}{% else %}{% static 'images/default-profile.PNG' %}{% endif %}" alt="" width="72" height="72" style="width:72px;height:72px;border-radius:50%;object-fit:cover;border:1px solid var(--line)">
+          {{ profile_form.profile_picture }}<span class="sm" style="color:var(--bad)">{{ profile_form.profile_picture.errors }}</span></div>
+        <div class="field"><label>Cover photo</label>
+          <img src="{% if profile.cover_photo %}{{ profile.cover_photo.url }}{% else %}{% static 'images/default-cover.PNG' %}{% endif %}" alt="" width="144" height="72" style="width:144px;height:72px;border-radius:8px;object-fit:cover;border:1px solid var(--line)">
+          {{ profile_form.cover_photo }}<span class="sm" style="color:var(--bad)">{{ profile_form.cover_photo.errors }}</span></div>
+      </div>
+      <div class="field"><label>Restaurant license</label>
+        {% if vendor.vendor_license %}<img src="{{ vendor.vendor_license.url }}" alt="" width="96" height="72" style="width:96px;height:72px;border-radius:8px;object-fit:cover;border:1px solid var(--line)">{% endif %}
+        {{ vendor_form.vendor_license }}<span class="sm" style="color:var(--bad)">{{ vendor_form.vendor_license.errors }}</span></div>
+      <div class="field"><label>Restaurant name</label>{{ vendor_form.vendor_name }}<span class="sm" style="color:var(--bad)">{{ vendor_form.vendor_name.errors }}</span></div>
+      <div class="field"><label>Delivery radius (km)</label>{{ vendor_form.delivery_radius_km }}
+        <span class="hint">Customers farther than this (straight-line) cannot order. 1 to 50 km.</span><span class="sm" style="color:var(--bad)">{{ vendor_form.delivery_radius_km.errors }}</span></div>
+      <div class="field"><label for="id_address">Address</label>
+        <input type="text" id="id_address" name="address" placeholder="Start typing…" value="{{ profile.address|default:'' }}">
+        <span class="hint">Powered by OpenStreetMap</span></div>
+      <div class="grid g2" style="--g:14px">
+        <div class="field"><label>Country</label>{{ profile_form.country }}</div>
+        <div class="field"><label>State</label>{{ profile_form.state }}</div>
+        <div class="field"><label>City</label>{{ profile_form.city }}</div>
+        <div class="field"><label>Pincode</label>{{ profile_form.pincode }}</div>
+      </div>
+      <div class="field">
+        <span class="sm" style="color:var(--bad)">{{ profile_form.non_field_errors }}</span>
+        <label>Pin your exact location</label>
+        <div id="pin-map" style="height:280px;border-radius:8px;border:1px solid var(--line)"></div>
+        <span class="hint">Tap the map or drag the pin to the exact spot. Accurate pins give accurate distances and delivery areas.</span>
+        <button type="button" id="pin-locate" class="btn sm" style="align-self:flex-start;margin-top:6px">Use my current location</button>
+      </div>
+      <div class="grid g2" style="--g:14px">
+        <div class="field"><label>Latitude</label>{{ profile_form.latitude }}</div>
+        <div class="field"><label>Longitude</label>{{ profile_form.longitude }}</div>
+      </div>
+      <button type="submit" class="btn primary lg" style="align-self:flex-start">Update restaurant</button>
+    </form>
+  </div>
+</div></section>
+{% endblock %}
+{% block extra_js_libs %}<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/pin_map.js' %}"></script>{% endblock %}

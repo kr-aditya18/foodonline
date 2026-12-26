@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}My wallet | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "customers/cover.html" %}
+<section class="sec-s"><div class="wrap acct-grid">
+  <div>{% include 'includes/c_sidebar.html' %}</div>
+  <div>
+    <h1 style="font-size:30px;margin-bottom:16px">My wallet</h1>
+    <div class="wallet-card" style="margin-bottom:28px"><div class="plate-bg" aria-hidden="true" style="width:300px;height:300px;right:-90px;top:-110px;border-width:36px"></div>
+      <p class="sm" style="opacity:.9;position:relative">FoodOnline points</p>
+      <p class="big" style="position:relative">{{ balance|floatformat:0 }}</p>
+      <p class="sm" style="opacity:.9;position:relative">1 point = &#8377;1. Use up to {{ max_percent }}% of any bill at checkout.</p>
+    </div>
+    <h2 style="font-size:20px;margin-bottom:8px">History</h2>
+    {% if transactions %}
+    <div class="scrollx"><table class="table table-stack">
+      <thead><tr><th>Date</th><th>What</th><th>Points</th><th>Balance</th></tr></thead>
+      <tbody>{% for t in transactions %}
+      <tr><td data-l="Date">{{ t.created_at|date:"d M Y, h:i A" }}</td><td data-l="What">{{ t.get_reason_display }}{% if t.order_number %} <span class="muted xs">({{ t.order_number }})</span>{% endif %}</td><td data-l="Points" class="b {% if t.amount > 0 %}ok{% else %}bad{% endif %}">{% if t.amount > 0 %}+{% endif %}{{ t.amount|floatformat:0 }}</td><td data-l="Balance">{{ t.balance_after|floatformat:0 }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted">Nothing here yet. New accounts get welcome points after verifying their email.</p>{% endif %}
+    <p class="muted xs" style="margin-top:16px">Points are a FoodOnline discount and cannot be withdrawn as cash. If you cancel an order, the points it used come back.</p>
+  </div>
+</div></section>
+{% endblock %}

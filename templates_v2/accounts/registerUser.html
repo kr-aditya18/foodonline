@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Create your account | FoodOnline{% endblock %}
+{% block meta_description %}Sign up for FoodOnline. Get 200 wallet points and 50% off your first 3 orders.{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap" style="max-width:520px">
+  <h1 style="font-size:38px;margin-bottom:8px">Create your account</h1>
+  <p class="muted" style="margin-bottom:28px">You get 200 wallet points and 50% off your first 3 orders.</p>
+  <form action="{% url 'registerUser' %}" method="post" class="panel stack" style="--g:16px">
+    {% csrf_token %}
+    {% include "includes/form_errors.html" %}
+    <div class="grid g2" style="--g:14px"><div class="field"><label for="id_first_name">First name</label>{{ form.first_name }}</div><div class="field"><label for="id_last_name">Last name</label>{{ form.last_name }}</div></div>
+    <div class="field"><label for="id_username">Username</label>{{ form.username }}</div>
+    <div class="field"><label for="id_email">Email address</label>{{ form.email }}</div>
+    {% include "includes/pw_fields.html" %}
+    <button type="submit" id="btn-next-restaurant-information" class="btn primary block lg">Create account</button>
+  </form>
+  <p class="sm muted" style="margin-top:20px">Already registered? <a class="acc b" href="{% url 'login' %}">Log in</a></p>
+</div></section>
+{% endblock %}
+{% block extra_js %}{% load static %}<script src="{% static 'ui/auth.js' %}"></script>{% endblock %}

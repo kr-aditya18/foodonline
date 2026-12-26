@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Order placed | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap" style="max-width:760px">
+  <div style="text-align:center;margin-bottom:32px">
+    <svg class="tick" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="38"/><path d="M26 43l11 11 21-23"/></svg>
+    <h1 style="font-size:38px">Order placed</h1>
+    <p class="muted" style="margin-top:8px">Thank you, {{ order.first_name }}. A confirmation email is on its way to <b>{{ order.email }}</b>.</p>
+  </div>
+  <div class="panel grid g2" style="--g:16px;margin-bottom:24px">
+    <div><p class="muted xs">Order number</p><b>{{ order.order_number }}</b></div>
+    <div><p class="muted xs">Status</p>{% include "includes/status.html" with status=order.status %}</div>
+    <div><p class="muted xs">Placed</p>{{ order.created_at|date:"d M Y, h:i A" }}</div>
+    <div><p class="muted xs">Payment</p>{{ payment.payment_method }}<br><span class="xs muted">{{ payment.transaction_id }}</span></div>
+    <div><p class="muted xs">Name and phone</p>{{ order.first_name }} {{ order.last_name }}, {{ order.phone }}</div>
+    <div><p class="muted xs">Delivering to</p>{{ order.address }}, {{ order.city }}, {{ order.pin_code }}</div>
+  </div>
+  <div class="scrollx"><table class="table">
+    <thead><tr><th>Item</th><th>Price</th><th>Qty</th><th style="text-align:right">Amount</th></tr></thead>
+    <tbody>{% for item in ordered_food %}<tr><td>{{ item.fooditem.food_title }}</td><td>&#8377; {{ item.price }}</td><td>{{ item.quantity }}</td><td style="text-align:right">&#8377; {{ item.amount }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div style="max-width:340px;margin-left:auto;margin-top:12px">
+    <div class="bill"><span class="muted">Subtotal</span><span>&#8377; {{ subtotal|floatformat:2 }}</span></div>
+    <div class="bill"><span class="muted">Tax</span><span>&#8377; {{ order.total_tax|floatformat:2 }}</span></div>
+    {% if order.offer_discount > 0 %}<div class="bill ok"><span>{{ order.offer_label }}</span><span>&minus; &#8377; {{ order.offer_discount|floatformat:2 }}</span></div>{% endif %}
+    {% if order.wallet_used > 0 %}<div class="bill ok"><span>Wallet points used</span><span>&minus; &#8377; {{ order.wallet_used|floatformat:2 }}</span></div>{% endif %}
+    <div class="bill tot"><span>{% if order.offer_discount > 0 or order.wallet_used > 0 %}You paid{% else %}Grand total{% endif %}</span><span>&#8377; {{ order.total|floatformat:2 }}</span></div>
+  </div>
+  <div class="row" style="justify-content:center;margin-top:32px"><a href="{% url 'my_orders' %}" class="btn primary lg">Track my orders</a><a href="{% url 'marketplace' %}" class="btn lg">Order more</a></div>
+</div></section>
+{% endblock %}

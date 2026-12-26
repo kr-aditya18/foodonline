@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Notifications | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+<section class="sec-s"><div class="wrap" style="max-width:720px">
+  <h1 style="font-size:34px;margin-bottom:20px">Notifications</h1>
+  <div class="rlist">
+  {% for n in notifications %}
+    <a class="nitem {% if not n.is_read %}unread{% endif %}" href="{{ n.url|default:'#' }}">
+      <b>{{ n.title }}</b>{% if n.body %}<span class="muted sm" style="display:block">{{ n.body }}</span>{% endif %}
+      <span class="muted xs">{{ n.created_at|date:"d M, h:i A" }}</span>
+    </a>
+  {% empty %}
+    <p class="muted" style="padding:28px 0">Nothing yet. Order updates will show up here.</p>
+  {% endfor %}
+  </div>
+</div></section>
+{% endblock %}
+{% block extra_js %}<script>fetch("{% url 'notifications_read' %}",{method:'POST',headers:{'X-CSRFToken':'{{ csrf_token }}'}});</script>{% endblock %}

@@ -1,0 +1,10 @@
+{% if messages %}
+<div class="wrap alerts" role="region" aria-label="Notifications">
+{% for message in messages %}
+<div class="alert-msg {{ message.tags }}" role="alert">
+  <span>{{ message }}</span>
+  <button type="button" aria-label="Dismiss" onclick="this.parentNode.remove()">&times;</button>
+</div>
+{% endfor %}
+</div>
+{% endif %}

@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.gis',
+    'django.contrib.sitemaps',
     'accounts.apps.AccountsConfig',
     'vendor',
     'menu',
@@ -48,10 +49,14 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'foodonline_main.urls'
 
+# New UI switch. Off (default) = the original site, unchanged.
+# On = files in templates_v2/ override same-named files in templates/.
+NEW_UI = config('NEW_UI', default=False, cast=bool)
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': ['templates'],
+        'DIRS': (['templates_v2'] if NEW_UI else []) + ['templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Register your restaurant | FoodOnline{% endblock %}
+{% block meta_description %}List your restaurant on FoodOnline. Pin your location, set your delivery radius and manage orders from one dashboard. Every restaurant is reviewed before it goes live.{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap" style="max-width:520px">
+  <h1 style="font-size:38px;margin-bottom:8px">Register your restaurant</h1>
+  <p class="muted" style="margin-bottom:28px">We review every restaurant before it appears in the marketplace.</p>
+  <form action="{% url 'registerVendor' %}" method="post" enctype="multipart/form-data" class="panel stack" style="--g:16px">
+    {% csrf_token %}
+    {% include "includes/form_errors.html" %}
+    <div class="field"><label for="id_vendor_name">Restaurant name</label>{{ v_form.vendor_name }}</div>
+    <div class="field"><label for="id_vendor_license">Restaurant license</label>{{ v_form.vendor_license }}<span class="hint">An image of your license. Only our team sees it.</span></div>
+    <div class="grid g2" style="--g:14px"><div class="field"><label for="id_first_name">First name</label>{{ form.first_name }}</div><div class="field"><label for="id_last_name">Last name</label>{{ form.last_name }}</div></div>
+    <div class="field"><label for="id_email">Email address</label>{{ form.email }}</div>
+    <div class="field"><label for="id_username">Username</label>{{ form.username }}</div>
+    {% include "includes/pw_fields.html" %}
+    <button type="submit" id="btn-next-restaurant-information" class="btn primary block lg">Submit for review</button>
+  </form>
+  <p class="sm muted" style="margin-top:20px">Already registered? <a class="acc b" href="{% url 'login' %}">Log in</a></p>
+</div></section>
+{% endblock %}
+{% block extra_js %}{% load static %}<script src="{% static 'ui/auth.js' %}"></script>{% endblock %}
