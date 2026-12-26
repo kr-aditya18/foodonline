@@ -94,6 +94,11 @@ def add_to_cart(request, food_id):
             'message': 'This restaurant is currently closed.',
         })
 
+    # Outside the restaurant's delivery radius: do not let the dish into the cart.
+    area_msg = _delivery_area_message(request, fooditem.vendor)
+    if area_msg:
+        return JsonResponse({'status': 'failed', 'message': area_msg})
+
     cart_item, created = Cart.objects.get_or_create(
         user=request.user, fooditems=fooditem, defaults={'quantity': 1}
     )
@@ -107,6 +112,32 @@ def add_to_cart(request, food_id):
         'qty': cart_item.quantity,
         'cart_amount': get_cart_amounts(request),
     })
+
+
+def _delivery_area_message(request, vendor):
+    """Message when the customer's known location is outside this restaurant's radius, else None.
+
+    The location comes from the header location (?lat=&lng=) and falls back to the saved profile pin.
+    An unknown location never blocks (same rule as place_order).
+    """
+    from django.conf import settings as _s
+    if not getattr(_s, 'DELIVERY_RADIUS_ENFORCED', True):
+        return None
+    from vendor.geo import parse_point, delivery_check
+    point = parse_point(request.GET.get('lat'), request.GET.get('lng'))
+    if not point:
+        try:
+            prof = UserProfile.objects.get(user=request.user)
+            point = parse_point(prof.latitude, prof.longitude)
+        except UserProfile.DoesNotExist:
+            point = None
+    if not point:
+        return None
+    ok, dist, radius = delivery_check(vendor, point)
+    if ok:
+        return None
+    return '%s delivers within %d km and you are about %.1f km away. Pick a restaurant closer to you.' % (
+        vendor.vendor_name, radius, dist)
 
 
 # ─── DECREASE CART ──────────────────────────────────────────────────────────
