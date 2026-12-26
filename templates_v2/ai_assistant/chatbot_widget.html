@@ -96,7 +96,7 @@
 
   <!-- Footer -->
   <div id="foi-chat-footer">
-    Powered by <strong>FoodOnline AI</strong> &bull; Free &amp; Smart
+    {% if user.is_authenticated and user.role == 1 %}Ask about waiting orders, today&rsquo;s sales or your menu. For anything else, just type your question.{% elif user.is_authenticated %}Ask about your orders, wallet or what to eat. For anything else, just type your question.{% else %}Ask about restaurants and dishes. For more questions, just type them here.{% endif %}
   </div>
 
 </div><!-- /#foi-chat-window -->
