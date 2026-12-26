@@ -26,10 +26,8 @@ def marketplace(request):
         is_approved=True, user__is_active=True
     ).select_related('user_profile')
 
-    vendor_list = [
-        {'vendor': vendor, 'is_open': is_open_now(vendor)}
-        for vendor in vendors
-    ]
+    from .cards import build_vendor_list
+    vendor_list = build_vendor_list(vendors)
 
     return render(request, 'marketplace/listings.html', {
         'vendor_list' : vendor_list,
@@ -233,7 +231,8 @@ def search(request):
             Q(user_profile__state__icontains=location_query)
         )
 
-    vendor_list = [{'vendor': v, 'is_open': is_open_now(v)} for v in vendors]
+    from .cards import build_vendor_list
+    vendor_list = build_vendor_list(vendors)
     short_address = city or (address[:40] + '...' if len(address) > 40 else address)
 
     context = {
