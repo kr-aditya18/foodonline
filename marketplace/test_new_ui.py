@@ -82,6 +82,20 @@ class NewMarketplaceTests(TestCase):
         for needle in ('class="add_to_cart"', 'id="qty-%d"' % self.food.id, 'cartQuantities', 'application/ld+json', 'id="menu-item-list-6272"'):
             self.assertTrue(needle in html, needle)
 
+    def test_cart_summary_and_panel(self):
+        import json
+        r = self.client.get(reverse('cart_summary'))
+        self.assertFalse(json.loads(r.content)['authenticated'])
+        self.client.force_login(self.cust)
+        from marketplace.models import Cart
+        Cart.objects.create(user=self.cust, fooditems=self.food, quantity=2)
+        d = json.loads(self.client.get(reverse('cart_summary')).content)
+        self.assertTrue(d['authenticated'])
+        self.assertEqual(d['lines'][0]['qty'], 2)
+        self.assertTrue('payable' in d and 'subtotal' in d and 'nudge' in d)
+        html = self.client.get(reverse('vendor_detail', args=['test-kitchen'])).content.decode()
+        self.assertTrue('id="order-panel"' in html)
+
     def test_cart_checkout_place_order_render(self):
         self.client.force_login(self.cust)
         from marketplace.models import Cart

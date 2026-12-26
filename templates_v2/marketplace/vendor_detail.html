@@ -42,11 +42,11 @@
 
     {% if not is_open %}<div class="note" style="margin-bottom:24px"><b>Closed right now.</b> You can browse the menu, but ordering is paused until it opens.</div>{% endif %}
 
-    <div class="menu-grid">
-      <nav aria-label="Menu categories" class="side-nav">
-        {% for category in categories %}<a href="#menu-category-{{ category.id }}">{{ category }}</a>{% endfor %}
-      </nav>
+    <div class="menu-grid rd-grid">
       <div id="menu-item-list-6272">
+        <nav aria-label="Menu categories" class="row" style="gap:8px;margin-bottom:8px">
+          {% for category in categories %}<a class="chip" href="#menu-category-{{ category.id }}">{{ category }}</a>{% endfor %}
+        </nav>
         {% for category in categories %}
         <div id="menu-category-{{ category.id }}" style="scroll-margin-top:96px">
           <h2 style="font-size:26px;margin:{% if forloop.first %}0{% else %}36px{% endif %} 0 4px">{{ category }}</h2>
@@ -85,12 +85,17 @@
         <p class="muted">This restaurant has not added its menu yet.</p>
         {% endfor %}
       </div>
+      <aside class="panel rd-side" aria-label="Your order">
+        <h2 style="font-size:22px;margin-bottom:12px">Your order</h2>
+        <div id="order-panel" data-url="{% url 'cart_summary' %}" data-cart="{% url 'cart' %}" data-login="{% url 'login' %}?next={{ request.path|urlencode }}"><p class="muted sm">Loading…</p></div>
+      </aside>
     </div>
   </div>
 </section>
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'ui/panel.js' %}"></script>
 <script>
 (function () {
   var el = document.getElementById('rd-distance');

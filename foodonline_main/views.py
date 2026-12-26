@@ -35,6 +35,16 @@ def home(request):
         'has_location': has_location,
         'popular_dishes': popular_dishes(),
     }
+    # Newest paid order that is still in progress (shown as a banner by the new UI)
+    if request.user.is_authenticated:
+        try:
+            from orders.models import Order
+            context['active_order'] = (Order.objects
+                .filter(user=request.user, is_ordered=True)
+                .exclude(status__in=['Completed', 'Cancelled'])
+                .order_by('-created_at').first())
+        except Exception:
+            pass
     return render(request, 'home.html', context)
 
 def for_restaurants(request):

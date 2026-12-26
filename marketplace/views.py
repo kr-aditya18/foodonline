@@ -303,3 +303,32 @@ def _profile_point(user_profile):
     from vendor.geo import parse_point
     pt = parse_point(user_profile.latitude, user_profile.longitude)
     return pt if pt else ('', '')
+
+# ─── CART SUMMARY (used by the side panel of the new restaurant page) ───────────
+def cart_summary(request):
+    """Read-only JSON of the current cart and bill. Nothing here changes any data."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'authenticated': False, 'lines': []})
+    from promotions.views import pricing_for_cart
+    items = Cart.objects.filter(user=request.user).select_related('fooditems').order_by('created_at')
+    lines = [{'id': i.fooditems_id, 'name': i.fooditems.food_title, 'qty': i.quantity,
+              'amount': f'{i.fooditems.price * i.quantity:.2f}'} for i in items]
+    out = {'authenticated': True, 'lines': lines, 'enabled': False}
+    if not lines:
+        return JsonResponse(out)
+    try:
+        p = pricing_for_cart(request)
+        first = p.get('first_offer')
+        nudge = None
+        if first and first.get('too_small'):
+            gap = first['min_order'] - p['subtotal']
+            if gap > 0:
+                nudge = f'{gap:.0f}'
+        out.update({'enabled': bool(p['enabled']), 'subtotal': f"{p['subtotal']:.2f}", 'tax': f"{p['tax']:.2f}",
+                    'offer_amount': f"{p['offer_amount']:.2f}", 'offer_label': p['offer_label'],
+                    'payable': f"{p['payable']:.2f}", 'nudge': nudge})
+    except Exception:
+        amounts = get_cart_amounts(request)
+        out.update({'subtotal': f"{amounts['subtotal']:.2f}", 'tax': f"{amounts['tax']:.2f}",
+                    'offer_amount': '0.00', 'offer_label': '', 'payable': f"{amounts['grand_total']:.2f}", 'nudge': None})
+    return JsonResponse(out)

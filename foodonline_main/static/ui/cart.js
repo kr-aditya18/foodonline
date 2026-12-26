@@ -16,6 +16,12 @@ $(function () {
     if (a.tax_dict) $.each(a.tax_dict, function (t, b) { $.each(b, function (p, v) { $('#tax-' + t).text(v); }); });
     if (a.subtotal == 0) $('[id^="tax-"]').text('0');
   }
+  function ctl(id, q) {
+    var w = document.querySelector('.dish-ctl[data-food="' + id + '"]'); if (!w) return;
+    w.classList.toggle('has', q > 0);
+  }
+  function changed() { document.dispatchEvent(new Event('cart:changed')); }
+  window.UICart = { ctl: ctl };
   function bump() { var c = $('#cart_counter'); c.removeClass('bump'); void c[0] && c[0].offsetWidth; c.addClass('bump'); }
   function checkEmpty() {
     if ($('#menu-item-list-6272 ul li').length === 0) {
@@ -25,7 +31,7 @@ $(function () {
   }
   $(document).on('click', '.add_to_cart', function (e) {
     e.preventDefault(); var url = $(this).data('url'), id = $(this).data('id');
-    ajax(url, function (r) { $('#cart_counter').text(r.cart_counter.cart_count); bump(); $('#qty-' + id).text(r.qty); amounts(r.cart_amount); UI.toast('success', 'Added to cart'); });
+    ajax(url, function (r) { $('#cart_counter').text(r.cart_counter.cart_count); bump(); $('#qty-' + id).text(r.qty); ctl(id, r.qty); amounts(r.cart_amount); UI.toast('success', 'Added to cart'); changed(); });
   });
   $(document).on('click', '.decrease_cart', function (e) {
     e.preventDefault(); var url = $(this).data('url'), id = $(this).data('id');
@@ -33,12 +39,13 @@ $(function () {
     ajax(url, function (r) {
       $('#cart_counter').text(r.cart_counter.cart_count); amounts(r.cart_amount);
       if (r.qty === 0 && onCart) { $('#cart-item-' + cid).fadeOut(250, function () { $(this).remove(); UI.toast('info', 'Item removed'); checkEmpty(); }); }
-      else { $('#qty-' + id).text(r.qty); UI.toast('info', r.qty === 0 ? 'Item removed' : 'Quantity updated', r.qty ? 'Now ' + r.qty + ' in cart' : ''); }
+      else { $('#qty-' + id).text(r.qty); ctl(id, r.qty); UI.toast('info', r.qty === 0 ? 'Item removed' : 'Quantity updated', r.qty ? 'Now ' + r.qty + ' in cart' : ''); }
+      changed();
     });
   });
   $(document).on('click', '.delete_cart', function (e) {
     e.preventDefault(); var url = $(this).data('url'), cid = $(this).data('id');
     UI.modal({ title: 'Remove this item?', desc: 'It will be removed from your cart.', primaryText: 'Remove', secondaryText: 'Cancel', danger: true,
-      onPrimary: function () { ajax(url, function (r) { $('#cart-item-' + cid).fadeOut(250, function () { $(this).remove(); $('#cart_counter').text(r.cart_counter.cart_count); amounts(r.cart_amount); UI.toast('info', 'Item removed'); checkEmpty(); }); }); } });
+      onPrimary: function () { ajax(url, function (r) { $('#cart-item-' + cid).fadeOut(250, function () { $(this).remove(); $('#cart_counter').text(r.cart_counter.cart_count); amounts(r.cart_amount); UI.toast('info', 'Item removed'); checkEmpty(); changed(); }); }); } });
   });
 });
