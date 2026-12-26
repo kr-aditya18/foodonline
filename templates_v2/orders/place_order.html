@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% if order %}Pay for your order{% else %}Billing details{% endif %} | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block extra_js_libs %}{% if order and order.payment_method == 'PayPal' %}<script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture"></script>{% endif %}{% endblock %}
+{% block content %}
+<section class="sec-s">
+  <div class="wrap">
+    {% if order %}
+    <h1 style="font-size:44px;margin-bottom:16px">Review and pay</h1>
+    <div class="note" style="margin-bottom:24px;border-left:4px solid var(--warn)">
+      <b>Demo project: no real payments are processed.</b><br>
+      {% if order.payment_method == 'RazorPay' %}Choose any Netbanking option, then click Success when prompted.
+      {% elif order.payment_method == 'PayPal' %}Log in with your PayPal sandbox buyer account from developer.paypal.com.{% endif %}
+    </div>
+    <div class="grid side" style="gap:48px;align-items:start">
+      <div>
+        <h2 style="font-size:22px;margin-bottom:6px">Items ({{ cart_items|length }})</h2>
+        <div class="rlist" style="margin-bottom:28px">
+          {% for item in cart_items %}
+          <div class="row between" style="padding:14px 0;flex-wrap:nowrap">
+            <div style="min-width:0"><b>{{ item.food_title }}</b><br><span class="muted sm">&#8377; {{ item.price }} per item</span></div>
+            <div class="row" style="gap:16px;flex-wrap:nowrap"><span class="cap">&times; {{ item.quantity }}</span><b>&#8377; {{ item.amount|floatformat:2 }}</b></div>
+          </div>
+          {% endfor %}
+        </div>
+        <h2 style="font-size:22px;margin-bottom:12px">Delivery details</h2>
+        <dl class="grid g2" style="--g:16px;margin:0">
+          <div><dt class="muted xs">Name</dt><dd style="margin:0">{{ order.first_name }} {{ order.last_name }}</dd></div>
+          <div><dt class="muted xs">Phone</dt><dd style="margin:0">{{ order.phone }}</dd></div>
+          <div><dt class="muted xs">Email</dt><dd style="margin:0">{{ order.email }}</dd></div>
+          <div><dt class="muted xs">Address</dt><dd style="margin:0">{{ order.address }}, {{ order.city }}, {{ order.pin_code }}{% if order.country %}, {{ order.country }}{% endif %}</dd></div>
+        </dl>
+        <div class="row" style="margin-top:20px">
+          <a href="{% url 'place_order' %}" class="btn sm quiet">Edit billing details</a>
+          <span class="cap">Paying via <b>{{ order.payment_method }}</b></span>
+        </div>
+      </div>
+      <aside class="panel" style="position:sticky;top:96px">
+        <h2 style="font-size:22px;margin-bottom:14px">Your order</h2>
+        <div class="bill"><span class="muted">Subtotal</span><span>&#8377; {{ subtotal }}</span></div>
+        {% for key, value in tax_dict.items %}{% for i, j in value.items %}
+        <div class="bill"><span class="muted">{{ key }} ({{ i }}%)</span><span>&#8377; {{ j }}</span></div>
+        {% endfor %}{% endfor %}
+        {% if order.offer_discount > 0 %}<div class="bill ok"><span>{{ order.offer_label }}</span><span>&minus; &#8377; {{ order.offer_discount }}</span></div>{% endif %}
+        {% if order.wallet_used > 0 %}<div class="bill ok"><span>Wallet points</span><span>&minus; &#8377; {{ order.wallet_used }}</span></div>{% endif %}
+        <div class="bill tot"><span>You pay</span><span>&#8377; {{ grand_total }}</span></div>
+        {% if order.offer_discount > 0 or order.wallet_used > 0 %}<p class="xs muted" style="margin-top:8px">The restaurant receives the full food amount. FoodOnline pays the discount.</p>{% endif %}
+        <p class="sm" style="margin:14px 0">Order <b>{{ order.order_number }}</b></p>
+        {% if order.payment_method == 'PayPal' %}
+          <div id="paypal-button-container"></div>
+          <p class="xs muted" style="margin-top:8px">Secured by PayPal</p>
+        {% elif order.payment_method == 'RazorPay' %}
+          <button id="razorpay-btn" type="button" class="btn primary block lg">Pay &#8377;{{ grand_total }} via Razorpay</button>
+          <p class="xs muted" style="margin-top:8px">Secured by Razorpay</p>
+        {% else %}
+          <div class="note">Unknown payment method. Please <a href="{% url 'place_order' %}" class="acc b">go back</a> and try again.</div>
+        {% endif %}
+      </aside>
+    </div>
+
+    {% else %}
+    <h1 style="font-size:44px;margin-bottom:16px">Billing details</h1>
+    <div class="note" style="margin-bottom:24px;border-left:4px solid var(--warn)">
+      <b>This is a demo project: no real payments are processed.</b><br>
+      Razorpay test card 4111 1111 1111 1111, expiry 12/26, CVV 123, OTP any 4 digits. PayPal: use your sandbox buyer account from developer.paypal.com.
+    </div>
+    <div class="grid side" style="gap:48px;align-items:start">
+      <form action="{% url 'place_order' %}" method="POST" class="stack" style="--g:14px">
+        {% csrf_token %}
+        <input type="hidden" name="state" id="checkout_state" value="{{ billing_data.state }}">
+        <div class="grid g2" style="--g:14px">
+          <div class="field"><label for="po_fn">First name</label><input id="po_fn" type="text" name="first_name" value="{{ billing_data.first_name }}" required></div>
+          <div class="field"><label for="po_ln">Last name</label><input id="po_ln" type="text" name="last_name" value="{{ billing_data.last_name }}" required></div>
+          <div class="field"><label for="po_ph">Phone</label><input id="po_ph" type="text" name="phone" value="{{ billing_data.phone }}"></div>
+          <div class="field"><label for="po_em">Email</label><input id="po_em" type="email" name="email" value="{{ billing_data.email }}" required></div>
+        </div>
+        <div class="field" style="position:relative">
+          <label for="checkout_address">Address</label>
+          <input type="text" name="address" id="checkout_address" value="{{ billing_data.address }}" placeholder="Start typing your address" autocomplete="off" required>
+          <ul id="checkout-address-suggestions" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:9999;background:#fff;color:#222;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);max-height:260px;overflow-y:auto;padding:0;margin:4px 0 0;list-style:none"></ul>
+        </div>
+        <div class="grid g2" style="--g:14px">
+          <div class="field"><label for="checkout_country">Country</label><input type="text" name="country" id="checkout_country" value="{{ billing_data.country }}"></div>
+          <div class="field"><label for="checkout_city">City</label><input type="text" name="city" id="checkout_city" value="{{ billing_data.city }}" required></div>
+          <div class="field"><label for="checkout_pincode">Pin code</label><input type="text" name="pin_code" id="checkout_pincode" value="{{ billing_data.pin_code }}" required></div>
+        </div>
+        <fieldset style="border:0;padding:0;margin:8px 0 0">
+          <legend class="b" style="margin-bottom:8px">Payment method</legend>
+          <div class="row">
+            <label class="check panel" style="padding:12px 16px;align-items:center"><input type="radio" name="payment_method" value="PayPal" checked><span>PayPal</span></label>
+            <label class="check panel" style="padding:12px 16px;align-items:center"><input type="radio" name="payment_method" value="RazorPay"><span>Razorpay</span></label>
+          </div>
+        </fieldset>
+        <button type="submit" class="btn primary block lg">Proceed to payment</button>
+      </form>
+      <aside class="panel" style="position:sticky;top:96px">
+        <h2 style="font-size:22px;margin-bottom:14px">Your order</h2>
+        <div class="bill"><span class="muted">Subtotal</span><span>&#8377; {{ subtotal }}</span></div>
+        {% for key, value in tax_dict.items %}{% for i, j in value.items %}
+        <div class="bill"><span class="muted">{{ key }} ({{ i }}%)</span><span>&#8377; {{ j }}</span></div>
+        {% endfor %}{% endfor %}
+        <div class="bill tot"><span>Total</span><span>&#8377; {{ grand_total }}</span></div>
+      </aside>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block extra_js %}
+<!-- ===== Payment Gateway Scripts ===== -->
+{% if order %}
+
+    {% if order.payment_method == 'PayPal' %}
+    <script>
+        paypal.Buttons({
+            createOrder: function(data, actions) {
+                return fetch('/orders/api/paypal/order/create/', {
+                    method: 'post',
+                    headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+                })
+                .then(function(res) {
+                    if (!res.ok) throw new Error('Server error: ' + res.status);
+                    return res.json();
+                })
+                .then(function(orderData) {
+                    if (orderData.error) throw new Error(orderData.error);
+                    return orderData.id;
+                });
+            },
+            onApprove: function(data, actions) {
+                return fetch('/orders/api/paypal/order/' + data.orderID + '/capture/', {
+                    method: 'post',
+                    headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+                })
+                .then(function(res) { return res.json(); })
+                .then(function(orderData) {
+                    var errorDetail = Array.isArray(orderData.details) && orderData.details[0];
+                    if (errorDetail && errorDetail.issue === 'INSTRUMENT_DECLINED') {
+                        return actions.restart();
+                    }
+                    if (errorDetail) {
+                        var msg = 'Sorry, your transaction could not be processed.';
+                        if (errorDetail.description) msg += '\n\n' + errorDetail.description;
+                        return alert(msg);
+                    }
+                    if (orderData.error) { return alert(orderData.error); }
+                    window.location.href = '/orders/order_complete/?order_number='
+                        + orderData.order_number
+                        + '&payment_id='
+                        + orderData.payment_id;
+                });
+            },
+            onError: function(err) {
+                console.error('PayPal error:', err);
+                alert('Something went wrong with PayPal. Please try again.');
+            }
+        }).render('#paypal-button-container');
+    </script>
+
+    {% elif order.payment_method == 'RazorPay' %}
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script>
+        document.getElementById('razorpay-btn').addEventListener('click', function () {
+            var btn = this;
+            btn.disabled = true;
+            btn.innerHTML = 'Please wait…';
+
+            fetch('/orders/api/razorpay/order/create/', {
+                method: 'post',
+                headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+            })
+            .then(function(res) {
+                if (!res.ok) throw new Error('Server error: ' + res.status);
+                return res.json();
+            })
+            .then(function(data) {
+                if (data.error) throw new Error(data.error);
+
+                var options = {
+                    key:         data.razorpay_key,
+                    amount:      data.amount,
+                    currency:    data.currency || 'INR',
+                    name:        'FoodOnline',
+                    description: 'Order #{{ order.order_number }}',
+                    order_id:    data.razorpay_order_id,
+                    handler: function (response) {
+                        fetch('/orders/api/razorpay/order/capture/', {
+                            method: 'post',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken':  '{{ csrf_token }}'
+                            },
+                            body: JSON.stringify({
+                                razorpay_payment_id: response.razorpay_payment_id,
+                                razorpay_order_id:   response.razorpay_order_id,
+                                razorpay_signature:  response.razorpay_signature,
+                            })
+                        })
+                        .then(function(res) { return res.json(); })
+                        .then(function(result) {
+                            if (result.error) {
+                                alert('Payment verification failed: ' + result.error);
+                                btn.disabled = false;
+                                btn.innerHTML = 'Pay &#8377;{{ grand_total }} via Razorpay';
+                                return;
+                            }
+                            window.location.href = '/orders/order_complete/?order_number='
+                                + result.order_number
+                                + '&payment_id='
+                                + result.payment_id;
+                        });
+                    },
+                    prefill: {
+                        name:    '{{ order.first_name }} {{ order.last_name }}',
+                        email:   '{{ order.email }}',
+                        contact: '{{ order.phone }}'
+                    },
+                    theme: { color: '#C8321B' },
+                    modal: {
+                        ondismiss: function () {
+                            btn.disabled = false;
+                            btn.innerHTML = 'Pay &#8377;{{ grand_total }} via Razorpay';
+                        }
+                    }
+                };
+
+                var rzp = new Razorpay(options);
+                rzp.on('payment.failed', function (response) {
+                    alert('Payment failed: ' + response.error.description);
+                    btn.disabled = false;
+                    btn.innerHTML = 'Pay &#8377;{{ grand_total }} via Razorpay';
+                });
+                rzp.open();
+            })
+            .catch(function(err) {
+                console.error('Razorpay error:', err);
+                alert('Something went wrong. Please try again.');
+                btn.disabled = false;
+                btn.innerHTML = 'Pay &#8377;{{ grand_total }} via Razorpay';
+            });
+        });
+    </script>
+    {% endif %}
+
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,60 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<title>{% block title %}FoodOnline | Order food from local restaurants{% endblock %}</title>
+	<meta name="description" content="{% block meta_description %}Order from local restaurants near you. Search by dish, restaurant or area, pay online, and ask the FoodOnline assistant to find and order for you.{% endblock %}">
+	<meta name="robots" content="{% block robots %}index,follow{% endblock %}">
+	<meta name="color-scheme" content="light dark">
+	<meta name="theme-color" content="#F1EADF" media="(prefers-color-scheme: light)">
+	<meta name="theme-color" content="#221D19" media="(prefers-color-scheme: dark)">
+	<link rel="canonical" href="{% block canonical %}{{ request.scheme }}://{{ request.get_host }}{{ request.path }}{% endblock %}">
+	<link rel="icon" href="{% static 'logo/foodOnlineLogo.png' %}">
+	<meta property="og:site_name" content="FoodOnline">
+	<meta property="og:type" content="{% block og_type %}website{% endblock %}">
+	<meta property="og:title" content="{% block og_title %}{% block og_title_inner %}FoodOnline | Order food from local restaurants{% endblock %}{% endblock %}">
+	<meta property="og:description" content="{% block og_description %}Order from local restaurants near you and pay online.{% endblock %}">
+	<meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+	<meta property="og:image" content="{% block og_image %}{{ request.scheme }}://{{ request.get_host }}{% static 'logo/foodOnlineLogo.png' %}{% endblock %}">
+	<meta name="twitter:card" content="summary">
+	<link rel="preload" href="{% static 'ui/fonts/schibsted-grotesk-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+	<link rel="preload" href="{% static 'ui/fonts/instrument-sans-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+	<script>try{var t=localStorage.getItem('fo-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+	<link rel="stylesheet" href="{% static 'ui/ui.css' %}">
+	{% block extra_head %}{% endblock %}
+	{% block json_ld %}{% endblock %}
+</head>
+<body>
+	<a class="skip" href="#main">Skip to content</a>
+	{% include "includes/navbar.html" %}
+	{% include "includes/alerts.html" %}
+	<main id="main" tabindex="-1">
+	{% block content %}
+	{% endblock content %}
+	</main>
+	{% include "includes/footer.html" %}
+	{% include 'ai_assistant/chatbot_widget.html' %}
+
+	<div id="toasts" aria-live="polite"></div>
+	<div class="modal-bg" id="food-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+		<div class="modal" id="food-modal" tabindex="-1">
+			<h2 id="modal-title" class="disp" style="font-size:22px"></h2>
+			<p id="modal-desc" class="muted" style="margin-top:8px"></p>
+			<div class="row" id="modal-actions"></div>
+		</div>
+	</div>
+	<div id="loader" role="status" aria-live="polite"><svg class="plate" viewBox="0 0 80 80" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="40" cy="40" r="36" opacity=".3"/><circle cx="40" cy="40" r="25"/><g class="hk"><path d="M40 42V17c5 0 7 6 7 13h-7"/></g><g class="hf"><path d="M40 42V24M34.5 12v7a5.5 5.5 0 0 0 11 0v-7M40 12v7"/></g><circle cx="40" cy="40" r="3" fill="currentColor" stroke="none"/></svg><div class="sm muted" id="loadtxt">Loading</div></div>
+
+	{% include "includes/password_utils.html" %}
+	<script src="{% static 'ui/vendor/jquery-3.7.1.min.js' %}"></script>
+	<script src="{% static 'ui/ui.js' %}"></script>
+	{% block extra_js_libs %}{% endblock %}
+	<script src="{% static 'js/jquery-ui.js' %}"></script>
+	<script src="{% static 'js/address_autocomplete.js' %}"></script>
+	<script src="{% static 'ui/cart.js' %}"></script>
+	<script src="{% static 'ui/nav.js' %}"></script>
+	<script src="{% static 'ui/bell.js' %}"></script>
+	{% block extra_js %}{% endblock %}
+</body>
+</html>

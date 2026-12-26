@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Checkout | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+<section class="sec-s">
+  <div class="wrap">
+    <h1 style="font-size:44px;margin-bottom:24px">Checkout</h1>
+    <div class="grid g2" style="gap:48px;align-items:start">
+      <div>
+        <h2 style="font-size:22px;margin-bottom:14px">Delivery details</h2>
+        <form id="checkout-form" action="{% url 'place_order' %}" method="POST" class="stack" style="--g:14px">
+          {% csrf_token %}
+          {% if form.errors %}
+          <div class="note" role="alert" style="border-left:4px solid var(--bad)">
+            <b>Please fix the following and try again:</b>
+            <ul style="margin:6px 0 0 18px">
+              {% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}
+              {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+          <div class="grid g2" style="--g:14px"><div class="field"><label for="id_first_name">First name</label>{{ form.first_name }}</div><div class="field"><label for="id_last_name">Last name</label>{{ form.last_name }}</div></div>
+          <div class="grid g2" style="--g:14px"><div class="field"><label for="id_phone">Phone number</label>{{ form.phone }}</div><div class="field"><label for="id_email">Email address</label>{{ form.email }}</div></div>
+          <div class="field">
+            <label for="id_address">Address</label>
+            <input type="text" id="id_address" name="address" placeholder="Start typing your address" value="{{ form.address.value|default:'' }}" autocomplete="off">
+            <span class="hint">Powered by OpenStreetMap. Pick a suggestion so we can check the delivery area.</span>
+            <input type="hidden" name="delivery_lat" id="delivery_lat" value="{{ delivery_lat }}">
+            <input type="hidden" name="delivery_lng" id="delivery_lng" value="{{ delivery_lng }}">
+          </div>
+          <div class="grid g2" style="--g:14px"><div class="field"><label for="id_country">Country</label>{{ form.country }}</div><div class="field"><label for="id_state">State</label>{{ form.state }}</div></div>
+          <div class="grid g2" style="--g:14px"><div class="field"><label for="id_city">City</label>{{ form.city }}</div><div class="field"><label for="id_pin_code">Pin code</label>{{ form.pin_code }}</div></div>
+        </form>
+      </div>
+
+      <div>
+        <h2 style="font-size:22px;margin-bottom:6px">Your order</h2>
+        <ul class="rlist" style="list-style:none;padding:0;margin:0 0 16px">
+          {% for item in cart_items %}
+          <li id="cart-item-{{ item.id }}" class="row between" style="padding:14px 0">
+            <div style="min-width:0"><b>{{ item.fooditems.food_title }}</b><br><a class="sm acc" href="{% url 'vendor_detail' item.fooditems.category.vendor.vendor_slug %}">{{ item.fooditems.category.vendor.vendor_name }}</a></div>
+            <div class="row" style="gap:10px">
+              <b>&#8377;{{ item.fooditems.price }}</b>
+              <div class="step">
+                <button type="button" class="decrease_cart" data-id="{{ item.fooditems.id }}" data-url="{% url 'decrease_cart' item.fooditems.id %}" aria-label="Remove one">&minus;</button>
+                <span id="qty-{{ item.fooditems.id }}">{{ item.quantity }}</span>
+                <button type="button" class="add_to_cart" data-id="{{ item.fooditems.id }}" data-url="{% url 'add_to_cart' item.fooditems.id %}" aria-label="Add one">+</button>
+              </div>
+              <button type="button" class="delete_cart btn sm quiet danger" data-id="{{ item.id }}" data-url="{% url 'delete_cart' item.id %}" aria-label="Remove item">Remove</button>
+              <span id="add-menu-loader-{{ item.fooditems.id }}"></span>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+
+        <div class="panel">
+          <div class="bill"><span class="muted">Subtotal</span><span>&#8377; <span id="subtotal">{{ subtotal }}</span></span></div>
+          {% for key, value in tax_dict.items %}{% for i, j in value.items %}
+          <div class="bill"><span class="muted">{{ key }} ({{ i }}%)</span><span>&#8377; <span id="tax-{{ key }}">{{ j }}</span></span></div>
+          {% endfor %}{% endfor %}
+          <div class="bill ok" id="row-offer"{% if not pricing.offer_amount %} style="display:none"{% endif %}><span id="offer_label">{{ pricing.offer_label }}</span><span>&minus; &#8377; <span id="offer_amt">{{ pricing.offer_amount }}</span></span></div>
+          <div class="bill ok" id="row-wallet"{% if not pricing.wallet_used %} style="display:none"{% endif %}><span>Wallet points</span><span>&minus; &#8377; <span id="wallet_amt">{{ pricing.wallet_used }}</span></span></div>
+          <div class="bill tot"><span>Total</span><span>&#8377; <span id="grand_total">{{ grand_total }}</span></span></div>
+        </div>
+
+        {% if pricing.enabled %}
+        <div class="stack" id="co-offers" style="--g:10px;margin-top:20px">
+          <h3 style="font-size:18px">Offers and wallet</h3>
+          <div class="note" id="co-first-banner" style="display:none"></div>
+          <div class="row" style="flex-wrap:nowrap">
+            <label for="coupon_input" class="sr">Coupon code</label>
+            <input type="text" id="coupon_input" maxlength="30" placeholder="Have a coupon code?" value="{{ promo_coupon }}" autocomplete="off" style="flex:1;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 14px;font:400 16px var(--body);color:var(--ink);text-transform:uppercase;min-width:0">
+            <button type="button" id="coupon_apply" class="btn">Apply</button>
+          </div>
+          <div class="xs" id="coupon_msg" role="status"></div>
+          <label class="check" id="co-wallet-row"{% if not pricing.wallet_balance %} style="display:none"{% endif %}>
+            <input type="checkbox" id="use_wallet"{% if promo_wallet %} checked{% endif %}>
+            <span>Use wallet points <span class="muted xs">(balance <b id="wallet_bal">{{ pricing.wallet_balance }}</b>, up to {{ pricing.wallet_max_percent }}% of the bill)</span></span>
+          </label>
+        </div>
+        {% endif %}
+
+        <div class="stack" style="--g:12px;margin-top:24px">
+          <h3 style="font-size:18px">Payment method</h3>
+          <div class="payment-method row" role="radiogroup" aria-label="Payment method">
+            <label for="paypal" class="check panel" style="padding:12px 16px;align-items:center">
+              <input type="radio" id="paypal" name="payment_method" value="PayPal"{% if selected_payment == 'PayPal' %} checked{% endif %}>
+              <img src="{% static 'images/PayPal.png' %}" alt="PayPal" height="30">
+            </label>
+            <label for="razorpay" class="check panel" style="padding:12px 16px;align-items:center">
+              <input type="radio" id="razorpay" name="payment_method" value="RazorPay"{% if selected_payment == 'RazorPay' %} checked{% endif %}>
+              <img src="{% static 'images/razorpay_logo.png' %}" alt="Razorpay" height="30">
+            </label>
+          </div>
+          <span class="bad sm" id="payment-method-error" role="alert"></span>
+          <button type="button" onclick="payMethodConfirm()" class="btn primary block lg">Place order</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block extra_js %}
+<script>
+function payMethodConfirm() {
+  var m = document.querySelector("input[name='payment_method']:checked");
+  if (!m) { document.getElementById('payment-method-error').textContent = "Please select a payment method."; return; }
+  UI.modal({ title: 'Pay with ' + m.value + '?', desc: 'You will continue to ' + m.value + ' to complete the payment.', primaryText: 'Continue', secondaryText: 'Cancel',
+    onPrimary: function () {
+      var f = document.getElementById('checkout-form'), h = document.createElement('input');
+      h.type = 'hidden'; h.name = 'payment_method'; h.value = m.value; f.appendChild(h); f.submit();
+    } });
+}
+document.querySelectorAll("input[name='payment_method']").forEach(function (r) {
+  r.addEventListener('change', function () { document.getElementById('payment-method-error').textContent = ''; });
+});
+</script>
+<script>
+(function () {
+  var box = document.getElementById('co-offers');
+  if (!box) return;
+  var csrf = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+  var input = document.getElementById('coupon_input'), btn = document.getElementById('coupon_apply');
+  var msg = document.getElementById('coupon_msg'), wal = document.getElementById('use_wallet');
+  var banner = document.getElementById('co-first-banner');
+  var initial = {{ pricing_json|safe }};
+
+  function money(v) { return Number(v).toFixed(2); }
+  function show(id, on) { var e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; }
+  function render(p) {
+    document.getElementById('offer_amt').textContent = p.offer_amount;
+    document.getElementById('offer_label').textContent = p.offer_label;
+    document.getElementById('wallet_amt').textContent = p.wallet_used;
+    document.getElementById('grand_total').textContent = p.payable;
+    show('row-offer', Number(p.offer_amount) > 0);
+    show('row-wallet', Number(p.wallet_used) > 0);
+    document.getElementById('wallet_bal').textContent = p.wallet_balance;
+    show('co-wallet-row', Number(p.wallet_balance) > 0);
+    var f = p.first_offer;
+    banner.className = 'note'; banner.style.display = 'none';
+    if (f && p.offer_kind === 'first_order') {
+      banner.textContent = '\uD83C\uDF89 Order ' + f.index + ' of ' + f.of + ': ' + p.offer_label.split(': ')[1] + ' applied (\u2212\u20B9' + p.offer_amount + '). FoodOnline pays the discount, the restaurant gets the full amount.';
+      banner.style.display = '';
+    } else if (f && f.too_small) {
+      var need = Math.max(0, Number(f.min_order) - Number(p.subtotal)); banner.textContent = '\uD83D\uDCA1 Order ' + f.index + ' of ' + f.of + ': add \u20B9' + need.toFixed(0) + ' more food to get ' + f.percent + '% off (up to \u20B9' + f.max_discount + '). Minimum food value is \u20B9' + Number(f.min_order).toFixed(0) + '.';
+      banner.className = 'note'; banner.style.display = '';
+    }
+    msg.textContent = p.coupon_message || '';
+    msg.className = 'xs ' + (p.coupon_applied ? 'ok' : (p.coupon_message && p.coupon_message !== 'Coupon applied.' ? 'bad' : 'muted'));
+  }
+  function send(extra) {
+    btn.disabled = true;
+    return fetch('{% url "promo_preview" %}', {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+      body: JSON.stringify({coupon: input.value.trim(), use_wallet: wal ? wal.checked : false})
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      btn.disabled = false;
+      if (d.success) render(d.pricing); else { msg.textContent = d.error || 'Something went wrong.'; msg.className = 'xs bad'; }
+    }).catch(function () { btn.disabled = false; msg.textContent = 'Connection problem. Try again.'; msg.className = 'xs bad'; });
+  }
+  btn.addEventListener('click', function () { send(); });
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  if (wal) wal.addEventListener('change', send);
+  render(initial);
+})();
+</script>
+{% endblock %}

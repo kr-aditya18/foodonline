@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block title %}Order #{{ order.order_number }} | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "customers/cover.html" %}
+<section class="sec-s"><div class="wrap acct-grid">
+  <div>{% include 'includes/c_sidebar.html' %}</div>
+  <div>
+    <div class="row between" style="margin-bottom:16px"><h1 style="font-size:30px">Order #{{ order.order_number }}</h1><a href="{% url 'my_orders' %}" class="btn sm quiet">Back to orders</a></div>
+    <div class="grid g3" style="--g:20px;margin-bottom:24px">
+      <div><span class="muted xs">Status</span><br>{% include "includes/status.html" with status=order.status %}</div>
+      <div><span class="muted xs">Payment</span><br>{{ order.payment_method }}{% if order.payment %}<br><span class="muted xs">ID: {{ order.payment.transaction_id }}</span>{% endif %}</div>
+      <div><span class="muted xs">Placed</span><br>{{ order.created_at|date:"M d, Y, h:i A" }}</div>
+    </div>
+    {% if order.status != 'Cancelled' %}
+    <div class="tl" aria-label="Order progress" style="margin-bottom:28px">
+      {% with s=order.status %}
+      <div class="st done">Placed</div>
+      <div class="st {% if s == 'Accepted' %}done now{% elif s == 'Preparing' or s == 'Out for Delivery' or s == 'Completed' %}done{% endif %}">Accepted</div>
+      <div class="st {% if s == 'Preparing' %}done now{% elif s == 'Out for Delivery' or s == 'Completed' %}done{% endif %}">Preparing</div>
+      <div class="st {% if s == 'Out for Delivery' %}done now{% elif s == 'Completed' %}done{% endif %}">On the way</div>
+      <div class="st {% if s == 'Completed' %}done now{% endif %}">Delivered</div>
+      {% endwith %}
+    </div>
+    {% else %}<p class="note" style="margin-bottom:24px"><b class="bad">This order was cancelled.</b> Any wallet points it used were returned.</p>{% endif %}
+
+    <div class="scrollx"><table class="table">
+      <thead><tr><th>Item</th><th>Price</th><th>Qty</th><th style="text-align:right">Amount</th></tr></thead>
+      <tbody>{% for item in ordered_food %}<tr><td>{{ item.fooditem.food_title }}</td><td>₹ {{ item.price }}</td><td>× {{ item.quantity }}</td><td style="text-align:right">₹ {{ item.amount }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <div style="max-width:340px;margin-left:auto;margin-top:12px">
+      <div class="bill"><span class="muted">Subtotal</span><span>₹ {{ subtotal }}</span></div>
+      {% for key, value in order.tax_data.items %}{% for percent, amount in value.items %}<div class="bill"><span class="muted">{{ key }} ({{ percent }}%)</span><span>₹ {{ amount }}</span></div>{% endfor %}{% endfor %}
+      <div class="bill tot"><span>Total</span><span>₹ {{ order.total }}</span></div>
+    </div>
+
+    {% if order.status == 'Completed' %}
+    <div class="panel" style="margin-top:28px">
+      <h2 style="font-size:20px;margin-bottom:10px">Rate your order</h2>
+      {% for item in ordered_food %}
+      <div class="row between review-item-row" style="padding:10px 0;border-top:1px solid var(--line)" data-order-item-id="{{ item.id }}" data-food-title="{{ item.fooditem.food_title }}">
+        <span>{{ item.fooditem.food_title }}</span>
+        {% if item.id in reviewed_item_ids %}<span class="ok sm b">Reviewed</span>
+        {% else %}<button type="button" class="btn sm open-review-btn" data-order-item-id="{{ item.id }}" data-food-title="{{ item.fooditem.food_title }}">Write a review</button>{% endif %}
+      </div>
+      {% endfor %}
+      <p class="xs muted" style="margin-top:10px">You can also review from the assistant.</p>
+    </div>
+    {% endif %}
+
+    <div class="panel" style="margin-top:20px"><b>Delivery address</b><p class="muted" style="margin-top:4px">{{ order.address }}, {{ order.city }}, {{ order.pin_code }}{% if order.country %}, {{ order.country }}{% endif %}</p></div>
+  </div>
+</div></section>
+{% endblock %}
+{% block extra_js %}
+{% if order.status == 'Completed' %}
+<script>
+document.querySelectorAll('.open-review-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var id = parseInt(btn.dataset.orderItemId), title = btn.dataset.foodTitle, fab = document.getElementById('foi-fab');
+    if (fab) fab.click();
+    setTimeout(function () { if (window.foiOpenReviewModal) window.foiOpenReviewModal(id, title, null); }, 600);
+  });
+});
+</script>
+{% endif %}
+{% endblock %}

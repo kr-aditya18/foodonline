@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Not allowed | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap" style="max-width:520px;text-align:center">
+  <p class="disp" style="font-size:88px;line-height:1;color:var(--accent)">403</p>
+  <h1 style="font-size:34px;margin:12px 0">You are not authorized to view this page</h1>
+  <p class="muted" style="margin-bottom:24px">This area is for a different kind of account.</p>
+  <a class="btn primary lg" href="{% url 'home' %}">Back to home</a>
+</div></section>
+{% endblock %}

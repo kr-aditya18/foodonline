@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Page not found | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+<section class="sec"><div class="wrap" style="max-width:520px;text-align:center">
+  <p class="disp" style="font-size:88px;line-height:1;color:var(--accent)">404</p>
+  <h1 style="font-size:34px;margin:12px 0">This page is not on the menu</h1>
+  <p class="muted" style="margin-bottom:24px">The link may be old, or the dish has been taken off.</p>
+  <a class="btn primary lg" href="{% url 'home' %}">Back to home</a>
+</div></section>
+{% endblock %}

@@ -1,0 +1,24 @@
+/* Re-skin of the existing assistant widget (ids/classes from chatbot.js are unchanged). Loaded only with NEW_UI.
+   chatbot.css is written against --foi-* variables, so pointing them at the site tokens themes it for light and dark. */
+:root{--foi-dark:var(--ink);--foi-red:var(--accent);--foi-red-dk:var(--accent);--foi-white:var(--surface);--foi-light:var(--surface2);--foi-bg:var(--bg);--foi-border:var(--line);--foi-text:var(--ink);--foi-muted:var(--ink2);--foi-radius:14px;--foi-shadow:var(--shadow)}
+#foi-fab{width:auto!important;height:48px!important;min-width:0;padding:0 20px 0 16px;border-radius:999px!important;background:var(--ink)!important;color:var(--bg)!important;display:inline-flex;align-items:center;gap:8px;box-shadow:none!important;border:0;font:600 15px var(--body);bottom:max(16px,env(safe-area-inset-bottom,0px))!important;right:max(16px,env(safe-area-inset-right,0px))!important;transition:transform .2s ease}
+#foi-fab:hover{transform:translateY(-2px)}
+#foi-fab svg{stroke:currentColor;fill:none}
+#foi-fab-dot{background:var(--accent)!important;box-shadow:none!important;animation:none!important}
+#foi-chat-window{border-radius:16px!important;border:1px solid var(--line)!important;box-shadow:var(--shadow)!important;font-family:var(--body);background:var(--surface)!important;color:var(--ink)}
+#foi-chat-header{background:var(--ink)!important;color:var(--bg)!important}
+#foi-chat-header .foi-avatar{background:var(--accent)!important}
+#foi-role-badge{background:var(--surface2)!important;color:var(--ink2)!important;border-bottom:1px solid var(--line)!important}
+#foi-messages{background:var(--bg)!important}
+.foi-msg.foi-user .foi-bubble{background:var(--accent)!important;color:#fff!important;border-radius:14px 14px 4px 14px!important}
+.foi-msg.foi-bot .foi-bubble{background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line)!important;box-shadow:none!important;border-radius:14px 14px 14px 4px!important}
+.foi-chip{background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:999px!important}
+.foi-chip:hover{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important}
+#foi-suggestions,#foi-input-area{background:var(--surface)!important;border-color:var(--line)!important}
+#foi-input-wrap{background:var(--bg)!important;border:1px solid var(--line)!important;border-radius:12px!important}
+#foi-input{color:var(--ink)!important;background:transparent!important}
+#foi-send-btn{background:var(--accent)!important;box-shadow:none!important}
+#foi-chat-footer{background:var(--surface)!important;color:var(--ink2)!important;border-top:1px solid var(--line)!important;font-size:12px;line-height:1.4;padding:8px 14px}
+#foi-chat-footer strong{color:var(--ink)}
+@media (max-width:520px){#foi-chat-window{left:8px!important;right:8px!important;bottom:8px!important;width:auto!important;max-width:none!important}}
+#foi-fab *{pointer-events:none}

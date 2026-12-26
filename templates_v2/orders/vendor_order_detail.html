@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Order #{{ order.order_number }} | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "includes/v_shell_open.html" %}
+    <div class="row between" style="margin-bottom:16px"><h1 style="font-size:30px">Order #{{ order.order_number }}</h1><a href="{% url 'vendor_my_orders' %}" class="btn sm quiet">Back to orders</a></div>
+    <div class="grid g3" style="--g:20px;margin-bottom:24px">
+      <div><span class="muted xs">Status</span><br>{% include "includes/status.html" with status=order.status %}</div>
+      <div><span class="muted xs">Customer</span><br>{{ order.name }}</div>
+      <div><span class="muted xs">Payment</span><br>{{ order.payment_method }}</div>
+      <div><span class="muted xs">Placed</span><br>{{ order.created_at|date:"M d, Y, h:i A" }}</div>
+    </div>
+    <h2 style="font-size:20px;margin-bottom:10px">Your items in this order</h2>
+    <div class="scrollx"><table class="table">
+      <thead><tr><th>Item</th><th>Price</th><th>Qty</th><th style="text-align:right">Amount</th></tr></thead>
+      <tbody>{% for item in ordered_food %}<tr><td>{{ item.fooditem.food_title }}</td><td>&#8377; {{ item.price }}</td><td>&times; {{ item.quantity }}</td><td style="text-align:right">&#8377; {{ item.amount }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <div style="max-width:340px;margin-left:auto;margin-top:12px"><div class="bill tot"><span>Your subtotal</span><span>&#8377; {{ subtotal|floatformat:2 }}</span></div></div>
+    <div class="panel" style="margin-top:20px"><b>Delivery address</b><p class="muted" style="margin-top:4px">{{ order.address }}, {{ order.city }}, {{ order.pin_code }}{% if order.country %}, {{ order.country }}{% endif %}</p></div>
+  </div>
+</div></section>
+{% endblock %}

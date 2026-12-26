@@ -1,0 +1,17 @@
+{% load ui_extras %}
+{% with vendor=item.vendor st=item.stats %}
+<a class="rrow" href="{% url 'vendor_detail' vendor.vendor_slug %}" data-open="{{ item.is_open|yesno:'1,0' }}" data-out="{{ item.outside|yesno:'1,0' }}" data-rating="{{ st.rating|default:0 }}" data-km="{{ vendor.distance_km|default:'' }}">
+  <span class="tile" style="overflow:hidden;background:var(--t{{ vendor.id|tint }})">
+    {% if vendor.user_profile.profile_picture %}<img src="{{ vendor.user_profile.profile_picture.url }}" alt="" loading="lazy" width="72" height="72" style="width:100%;height:100%;object-fit:cover">{% else %}{% icon vendor.vendor_name|add:' '|add:item.kind|vicon 30 %}{% endif %}
+  </span>
+  <span style="min-width:0">
+    <h3 style="font-size:20px">{{ vendor.vendor_name }}</h3>
+    <span class="sm muted" style="display:block;margin:2px 0 10px">{% if item.kind %}{{ item.kind }}{% elif vendor.user_profile.city %}{{ vendor.user_profile.city }}{% endif %}{% if vendor.distance_km %} · about {{ vendor.distance_km }} km{% endif %}</span>
+    <span class="row" style="gap:8px">
+      {% if st.rating %}<span class="cap"><span style="color:var(--accent-t)">{% icon "star" 14 %}</span><b>{{ st.rating }}</b> {{ st.reviews }} rating{{ st.reviews|pluralize }}</span>{% else %}<span class="cap"><b>New</b></span>{% endif %}
+      {% if st.orders_label %}<span class="cap"><b>{{ st.orders_label }}</b> order{{ st.orders|pluralize }}</span>{% endif %}
+    </span>
+  </span>
+  <span class="end sm" style="text-align:right"><span class="b {{ item.tone }}" style="display:block">{{ item.state }}</span><span class="muted">{{ item.note }}</span></span>
+</a>
+{% endwith %}

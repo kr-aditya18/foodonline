@@ -1,0 +1,4 @@
+<div class="acct-head"><div class="wrap row" style="gap:16px;flex-wrap:nowrap">
+  <span class="av">{% if user_profile.profile_picture %}<img src="{{ user_profile.profile_picture.url }}" alt="">{% else %}{{ user.first_name|slice:":1"|upper }}{% endif %}</span>
+  <div style="min-width:0"><b class="disp" style="font-size:24px;display:block">{{ user.first_name }} {{ user.last_name }}</b><span class="muted sm">{{ user.email }}{% if user.phone_number %} · {{ user.phone_number }}{% endif %}</span></div>
+</div></div>

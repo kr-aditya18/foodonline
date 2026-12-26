@@ -1,0 +1,7 @@
+<nav class="side-nav" aria-label="Account">
+  <a href="{% url 'custdashboard' %}" class="{% if '/custdashboard/' in request.path %}cur{% endif %}">Dashboard</a>
+  <a href="{% url 'my_orders' %}" class="{% if '/my_orders/' in request.path or '/order_detail/' in request.path %}cur{% endif %}">My orders</a>
+  <a href="{% url 'wallet' %}" class="{% if 'wallet' in request.path %}cur{% endif %}">My wallet</a>
+  <a href="{% url 'cprofile' %}" class="{% if '/customerprofile' in request.path %}cur{% endif %}">Profile settings</a>
+  <a href="{% url 'logout' %}">Log out</a>
+</nav>

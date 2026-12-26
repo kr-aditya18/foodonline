@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.http import JsonResponse
+from django.urls import reverse
 from django.shortcuts import render, redirect
 from marketplace.views import Cart
 from marketplace.context_processors import get_cart_amounts
@@ -318,6 +319,11 @@ def _finalize_order(request, order, payment):
 
     request.session.pop('order_number', None)
     request.session.pop('promo_choice', None)
+
+    from accounts.notify import notify
+    notify(request.user, 'Order #%s placed' % order.order_number, 'We have sent it to the restaurant.', reverse('my_orders'))
+    for _v in vendors_seen:
+        notify(_v.user, 'New order #%s' % order.order_number, '%s, %s' % (order.name, order.created_at.strftime('%d %b %H:%M')), reverse('vendor_order_detail', args=[order.order_number]))
 
     ordered_food_to_customer = OrderedFood.objects.filter(order=order)
     _safe_send(
@@ -645,5 +651,8 @@ def update_order_status(request):
     order.save(update_fields=['status', 'updated_at'])
     if new_status == 'Cancelled':
         _return_points_safely(order)
+    if order.user_id:
+        from accounts.notify import notify
+        notify(order.user, 'Order #%s: %s' % (order.order_number, new_status), 'Status updated by the restaurant.', reverse('order_detail', args=[order.order_number]))
 
     return JsonResponse({'success': True, 'status': new_status})

@@ -238,3 +238,30 @@ def reset_password(request):
             messages.error(request,'Password do not match!')
             return redirect('reset_password')
     return render(request,'accounts/reset_password.html')
+
+# ── In-app notifications (new UI bell) ──────────────────────────────
+from django.http import JsonResponse as _JsonResponse
+from django.views.decorators.http import require_POST as _require_POST
+
+
+@login_required(login_url='login')
+def notifications_feed(request):
+    from .models import Notification
+    qs = Notification.objects.filter(user=request.user)
+    items = [{'id': n.id, 'title': n.title, 'body': n.body, 'url': n.url, 'read': n.is_read,
+              'at': n.created_at.strftime('%d %b, %I:%M %p')} for n in qs[:10]]
+    return _JsonResponse({'unread': qs.filter(is_read=False).count(), 'items': items})
+
+
+@login_required(login_url='login')
+@_require_POST
+def notifications_read(request):
+    from .models import Notification
+    Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
+    return _JsonResponse({'ok': True})
+
+
+@login_required(login_url='login')
+def notifications_page(request):
+    from .models import Notification
+    return render(request, 'accounts/notifications.html', {'notifications': Notification.objects.filter(user=request.user)[:100]})
