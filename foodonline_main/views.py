@@ -26,14 +26,13 @@ def home(request):
         vendor_objs = list(vendors[:8])
 
     # Build vendor_list with is_open status for each vendor
-    vendor_list = [
-        {'vendor': v, 'is_open': is_open_now(v)}
-        for v in vendor_objs
-    ]
+    from marketplace.cards import build_vendor_list, popular_dishes
+    vendor_list = build_vendor_list(vendor_objs)
 
     context = {
         'vendor_list' : vendor_list,
         'vendors'     : vendor_objs,   # kept for the "Top Restaurants" logo strip
         'has_location': has_location,
+        'popular_dishes': popular_dishes(),
     }
     return render(request, 'home.html', context)
