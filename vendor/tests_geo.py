@@ -96,6 +96,30 @@ class CheckoutRadius(AgentBase):
         p.save()
         self.assertTemplateUsed(self.post('13.2', '77.7'), 'orders/place_order.html')
 
+    def test_handwritten_address_uses_saved_profile_pin(self):
+        p = self.cust.userprofile
+        p.latitude, p.longitude = '13.2000', '77.7000'     # ~28 km away
+        p.save()
+        r = self.post()                                     # no map pick posted
+        self.assertTemplateUsed(r, 'marketplace/checkout.html')
+        self.assertContains(r, 'delivers within 5 km')
+
+    def test_add_to_cart_blocked_outside_radius(self):
+        from unittest import mock
+        Cart.objects.all().delete()
+        url = reverse('add_to_cart', args=[self.paneer.id])
+        hdr = {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}
+        with mock.patch('marketplace.views.is_open_now', return_value=True):
+            far = self.client.get(url + '?lat=13.2&lng=77.7', **hdr).json()
+            self.assertEqual(far['status'], 'failed')
+            self.assertIn('delivers within 5 km', far['message'])
+            self.assertEqual(Cart.objects.count(), 0)
+            near = self.client.get(url + '?lat=12.98&lng=77.6', **hdr).json()
+            self.assertEqual(near['status'], 'success')
+            Cart.objects.all().delete()
+            unknown = self.client.get(url, **hdr).json()      # nothing known: never blocks
+            self.assertEqual(unknown['status'], 'success')
+
     @override_settings(DELIVERY_RADIUS_ENFORCED=False)
     def test_switch_off(self):
         self.assertTemplateUsed(self.post('13.2', '77.7'), 'orders/place_order.html')
