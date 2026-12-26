@@ -394,3 +394,4 @@ body.leaving main{opacity:.6;transition:opacity .15s}
 .nitem.unread{background:color-mix(in srgb,var(--accent) 8%,transparent)}
 .nitem.unread b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:8px}
 @media (max-width:520px){.bell-pop{position:fixed;left:12px;right:12px;top:68px;width:auto}}
+.badge[hidden]{display:none!important}
