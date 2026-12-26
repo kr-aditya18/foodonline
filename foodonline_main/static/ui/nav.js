@@ -7,7 +7,7 @@
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.classList.contains('open')) { d.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); b.focus(); } });
   var ml = document.getElementById('nav-location-input-mobile'), dl = document.getElementById('nav-location-input');
-  if (ml && dl) { try { var s = localStorage.getItem('nav_location_label'); if (s) ml.value = s; } catch (e) {} }
+  if (ml && dl) { try { var at = parseInt(localStorage.getItem('nav_saved_at'), 10) || 0, s = localStorage.getItem('nav_location_label'); if (s && at && Date.now() - at < 21600000) ml.value = s; } catch (e) {} }
 })();
 (function () {
   var desk = document.getElementById('nav-location-input'), mob = document.getElementById('nav-location-input-mobile');

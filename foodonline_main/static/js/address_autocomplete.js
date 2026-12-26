@@ -36,14 +36,52 @@ $(document).ready(function () {
         var $navDetectBtn   = $('#nav-detect-btn');
         var navDebounce     = null;
 
+        // A saved location is only trusted for 6 hours. After that it is forgotten (people travel),
+        // and if the browser already allows location access it is refreshed quietly.
+        var NAV_TTL_MS = 6 * 60 * 60 * 1000;
+        function navSave(label, lat, lng) {
+            localStorage.setItem('nav_location_label', label);
+            localStorage.setItem('nav_lat', lat);
+            localStorage.setItem('nav_lng', lng);
+            localStorage.setItem('nav_saved_at', String(Date.now()));
+        }
+        function navForget() {
+            ['nav_location_label', 'nav_lat', 'nav_lng', 'nav_saved_at'].forEach(function (k) { localStorage.removeItem(k); });
+        }
+        var navWasSaved = !!(localStorage.getItem('nav_lat') && localStorage.getItem('nav_lng'));
+        var navSavedAt = parseInt(localStorage.getItem('nav_saved_at'), 10) || 0;
+        var navStale = navWasSaved && (!navSavedAt || Date.now() - navSavedAt > NAV_TTL_MS);
+        if (navStale) {
+            navForget();
+            // already allowed? refresh quietly (no pop-up). Otherwise leave the box empty.
+            if (navigator.permissions && navigator.geolocation && navigator.permissions.query) {
+                navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
+                    if (st.state !== 'granted') return;
+                    navigator.geolocation.getCurrentPosition(function (pos) {
+                        $.ajax({
+                            url: 'https://nominatim.openstreetmap.org/reverse',
+                            data: { lat: pos.coords.latitude, lon: pos.coords.longitude, format: 'json', addressdetails: 1, zoom: 16 },
+                            headers: { 'Accept-Language': 'en' },
+                            success: function (data) {
+                                var lbl = (data.address && getBestLocality(data.address)) || 'My Location';
+                                navSave(lbl, pos.coords.latitude, pos.coords.longitude);
+                                $navInput.val(lbl);
+                                if (window.location.pathname === '/') {
+                                    window.location.href = '/?lat=' + pos.coords.latitude + '&lng=' + pos.coords.longitude;
+                                }
+                            }
+                        });
+                    }, function () {}, { maximumAge: 600000, timeout: 8000 });
+                }).catch(function () {});
+            }
+        }
+
         // Restore saved label
         var savedLabel = localStorage.getItem('nav_location_label');
         if (savedLabel) $navInput.val(savedLabel);
 
         function navSaveAndRedirect(label, lat, lng) {
-            localStorage.setItem('nav_location_label', label);
-            localStorage.setItem('nav_lat', lat);
-            localStorage.setItem('nav_lng', lng);
+            navSave(label, lat, lng);
             $navInput.val(label);
             $navSuggestions.hide().empty();
             window.location.href = '/?lat=' + lat + '&lng=' + lng;
