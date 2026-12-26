@@ -31,6 +31,15 @@
     <button class="icon-btn theme-btn" type="button" data-theme-toggle aria-label="Switch light and dark theme" title="Theme">
       <span class="sun">{% icon "sun" %}</span><span class="moon">{% icon "moon" %}</span>
     </button>
+    {% if user.is_authenticated %}
+    <div style="position:relative">
+      <button class="icon-btn" type="button" data-pop="bell-pop" id="bell-btn" aria-label="Notifications" aria-expanded="false" data-feed="{% url 'notifications_feed' %}" data-read="{% url 'notifications_read' %}">{% icon "bell" %}<span class="badge" id="bell-count" hidden>0</span></button>
+      <div class="menu-pop bell-pop" id="bell-pop" hidden>
+        <div class="row between" style="padding:6px 12px 10px"><b>Notifications</b><a href="{% url 'notifications' %}" class="sm acc" style="padding:0">See all</a></div>
+        <div id="bell-list"><p class="muted sm" style="padding:8px 12px">Loading…</p></div>
+      </div>
+    </div>
+    {% endif %}
     {% if user.is_authenticated and user.role == 2 %}
     <a href="{% url 'cart' %}" class="icon-btn" title="Cart" aria-label="Cart">{% icon "cart" %}<span class="badge" id="cart_counter">{{ cart_count }}</span></a>
     {% endif %}
