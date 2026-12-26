@@ -382,3 +382,8 @@ body.leaving main{opacity:.6;transition:opacity .15s}
 .locchip .detect-btn{border:0;background:transparent;color:var(--ink2);width:32px;height:32px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .locchip #nav-suggestions{top:44px;left:-12px;width:340px;right:auto}
 .wallet-cap{cursor:pointer}
+
+.rd-grid{grid-template-columns:minmax(0,1fr) 340px}
+.rd-side{position:sticky;top:96px}
+.rd-grid .rlist .dish{border-top:1px solid var(--line)}
+@media (max-width:880px){.rd-grid{grid-template-columns:minmax(0,1fr)}.rd-side{position:static}}
