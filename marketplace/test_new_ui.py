@@ -127,3 +127,44 @@ class NewAuthTests(TestCase):
         u.is_active = True; u.role = 2; u.save()
         r = self.client.post(reverse('login'), {'email': 'a@b.com', 'password': 'pass12345!x'})
         self.assertEqual(r.status_code, 302)
+
+
+@override_settings(TEMPLATES=_v2_templates())
+class NewVendorAreaTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from accounts.models import User, UserProfile
+        from vendor.models import Vendor
+        from menu.models import Category, FoodItem
+        u = User.objects.create_user(first_name='V', last_name='U', username='vv', email='vv@x.com', password='pass12345!x')
+        u.role = 1; u.is_active = True; u.save()
+        vp, _ = UserProfile.objects.get_or_create(user=u)
+        cls.u = u
+        cls.vendor = Vendor.objects.create(user=u, user_profile=vp, vendor_name='Area Kitchen', vendor_slug='area-kitchen', is_approved=True, vendor_license='x.jpg')
+        cls.cat = Category.objects.create(vendor=cls.vendor, category_name='Mains', slug='mains')
+        cls.food = FoodItem.objects.create(vendor=cls.vendor, category=cls.cat, food_title='Dal', slug='dal', price=100, is_available=True)
+
+    def test_vendor_pages_render(self):
+        self.client.force_login(self.u)
+        urls = [reverse('vendordashboard'), reverse('vprofile'), reverse('menu_builder'), reverse('opening_hours'),
+                reverse('vendor_my_orders'), reverse('add_category'), reverse('add_food'),
+                reverse('edit_category', args=[self.cat.id]), reverse('edit_food', args=[self.food.id]),
+                reverse('fooditems_by_category', args=[self.cat.id])]
+        for u in urls:
+            r = self.client.get(u)
+            self.assertEqual(r.status_code, 200, u)
+            self.assertTrue('Log out' in r.content.decode(), u)
+
+    def test_dashboard_keeps_status_endpoint(self):
+        self.client.force_login(self.u)
+        html = self.client.get(reverse('vendordashboard')).content.decode()
+        self.assertTrue(reverse('update_order_status') in html)
+
+    def test_customer_profile_renders(self):
+        from accounts.models import User
+        c = User.objects.create_user(first_name='C', last_name='U', username='cc', email='cc@x.com', password='pass12345!x')
+        c.role = 2; c.is_active = True; c.save()
+        self.client.force_login(c)
+        r = self.client.get(reverse('cprofile'))
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue('id="pin-map"' in r.content.decode())

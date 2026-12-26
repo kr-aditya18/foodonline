@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Menu builder | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "includes/v_shell_open.html" %}
+    <div class="row between" style="margin-bottom:16px"><h1 style="font-size:30px">Menu categories</h1>
+      {% if categories %}<div class="row" style="gap:8px"><a href="{% url 'add_category' %}" class="btn">Add category</a><a href="{% url 'add_food' %}" class="btn primary">Add food</a></div>{% endif %}</div>
+    {% if categories %}
+    <div class="rlist">
+      {% for cat in categories %}
+      <div class="row between" style="padding:16px 0;gap:12px;flex-wrap:nowrap">
+        <a href="{% url 'fooditems_by_category' cat.id %}" style="min-width:0"><b style="font-size:18px">{{ cat }}</b>{% if cat.description %}<span class="muted sm" style="display:block">{{ cat.description }}</span>{% endif %}</a>
+        <div class="row" style="gap:8px;flex-wrap:nowrap">
+          <a class="btn sm" href="{% url 'edit_category' cat.id %}">Edit</a>
+          <form method="post" action="{% url 'delete_category' cat.id %}" data-confirm="Delete this category and its dishes?">{% csrf_token %}<button type="submit" class="btn sm">Delete</button></form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="panel" style="text-align:center"><h2 style="font-size:22px;margin-bottom:12px">No categories yet</h2><a href="{% url 'add_category' %}" class="btn primary">Add category</a></div>
+    {% endif %}
+  </div>
+</div></section>
+{% endblock %}
