@@ -43,21 +43,22 @@
   </div>
 </div></section>
 
-{% if popular_dishes %}
 <div class="marq" aria-hidden="true"><div class="track">
-  {% for pass in "ab" %}{% for f in popular_dishes %}<span>{% icon f.vendor.vendor_name|add:' '|add:f.category.category_name|vicon 20 %}{{ f.food_title }}</span>{% endfor %}{% endfor %}
+  {% for pass in "ab" %}<span>{% icon "bowl" 20 %}Veg Biryani</span><span>{% icon "flame" 20 %}Masala Dosa</span><span>{% icon "slice" 20 %}Margherita Pizza</span><span>{% icon "cup" 20 %}Cold Coffee</span><span>{% icon "flame" 20 %}Paneer Tikka</span><span>{% icon "leaf" 20 %}Quinoa Salad Bowl</span><span>{% icon "flame" 20 %}Butter Chicken</span><span>{% icon "bowl" 20 %}Hakka Noodles</span><span>{% icon "cup" 20 %}Chocolate Brownie</span><span>{% icon "slice" 20 %}Garlic Naan</span><span>{% icon "flame" 20 %}Chole Bhature</span><span>{% icon "cup" 20 %}Fresh Lime Soda</span>{% endfor %}
 </div></div>
-{% endif %}
 
 <section style="padding:56px 0"><div class="wrap">
   <h2 style="font-size:26px;margin-bottom:16px">What are you craving?</h2>
   <div class="crave">
-    <a href="{% url 'search' %}?rest_name=Biryani"><span class="tile" style="background:var(--t1)">{% icon "bowl" 28 %}</span>Biryani</a>
-    <a href="{% url 'search' %}?rest_name=Dosa"><span class="tile" style="background:var(--t5)">{% icon "flame" 28 %}</span>Dosa</a>
-    <a href="{% url 'search' %}?rest_name=Pizza"><span class="tile" style="background:var(--t2)">{% icon "slice" 28 %}</span>Pizza</a>
-    <a href="{% url 'search' %}?rest_name=Coffee"><span class="tile" style="background:var(--t4)">{% icon "cup" 28 %}</span>Coffee</a>
-    <a href="{% url 'search' %}?rest_name=Salad"><span class="tile" style="background:var(--t3)">{% icon "leaf" 28 %}</span>Salads</a>
-    <a href="{% url 'search' %}?rest_name=Curry"><span class="tile" style="background:var(--t2)">{% icon "flame" 28 %}</span>Curries</a>
+    <a href="{% url 'search' %}?rest_name=Biryani"><img src="{% static 'ui/food/biryani.jpg' %}" alt="" width="96" height="96" loading="lazy"><span>Biryani</span></a>
+    <a href="{% url 'search' %}?rest_name=Dosa"><img src="{% static 'ui/food/dosa.jpg' %}" alt="" width="96" height="96" loading="lazy"><span>Dosa</span></a>
+    <a href="{% url 'search' %}?rest_name=Pizza"><img src="{% static 'ui/food/pizza.jpg' %}" alt="" width="96" height="96" loading="lazy"><span>Pizza</span></a>
+    <a href="{% url 'search' %}?rest_name=Coffee"><img src="{% static 'ui/food/coffee.jpg' %}" alt="" width="96" height="96" loading="lazy"><span>Coffee</span></a>
+    <a href="{% url 'search' %}?rest_name=Salad"><img src="{% static 'ui/food/salad.jpg' %}" alt="" width="96" height="96" loading="lazy"><span>Salads</span></a>
+    <a href="{% url 'search' %}?rest_name=Curry"><img src="{% static 'ui/food/curry.jpg' %}" alt="" width="96" height="96" loading="lazy"><span>Curries</span></a>
+    <a href="{% url 'search' %}?rest_name=Burger"><img src="{% static 'ui/food/burger.jpg' %}" alt="" width="96" height="96" loading="lazy"><span>Burgers</span></a>
+    <a href="{% url 'search' %}?rest_name=Noodles"><img src="{% static 'ui/food/noodles.jpg' %}" alt="" width="96" height="96" loading="lazy"><span>Noodles</span></a>
+    <a href="{% url 'search' %}?rest_name=Dessert"><img src="{% static 'ui/food/dessert.jpg' %}" alt="" width="96" height="96" loading="lazy"><span>Desserts</span></a>
   </div>
 </div></section>
 
