@@ -168,3 +168,39 @@ class NewVendorAreaTests(TestCase):
         r = self.client.get(reverse('cprofile'))
         self.assertEqual(r.status_code, 200)
         self.assertTrue('id="pin-map"' in r.content.decode())
+
+
+class NotificationTests(TestCase):
+    def test_notify_never_raises_and_feed_works(self):
+        import json
+        from accounts.models import User, Notification
+        from accounts.notify import notify
+        self.assertIsNone(notify(None, 'x'))
+        u = User.objects.create_user(first_name='N', last_name='U', username='nn', email='nn@x.com', password='pass12345!x')
+        u.is_active = True; u.save()
+        notify(u, 'Order #1: Accepted', 'ok', '/x/')
+        self.client.force_login(u)
+        d = json.loads(self.client.get(reverse('notifications_feed')).content)
+        self.assertEqual(d['unread'], 1)
+        self.assertEqual(d['items'][0]['title'], 'Order #1: Accepted')
+        self.assertEqual(self.client.post(reverse('notifications_read')).status_code, 200)
+        self.assertEqual(Notification.objects.filter(user=u, is_read=False).count(), 0)
+        with override_settings(TEMPLATES=_v2_templates()):
+            self.assertEqual(self.client.get(reverse('notifications')).status_code, 200)
+            self.assertTrue('id="bell-btn"' in self.client.get(reverse('home')).content.decode())
+
+    def test_status_update_creates_notification_and_keeps_flow(self):
+        import json
+        from accounts.models import User, UserProfile, Notification
+        from vendor.models import Vendor
+        from orders.models import Order
+        c = User.objects.create_user(first_name='C', last_name='U', username='c9', email='c9@x.com', password='pass12345!x'); c.role = 2; c.is_active = True; c.save()
+        vu = User.objects.create_user(first_name='V', last_name='U', username='v9', email='v9@x.com', password='pass12345!x'); vu.role = 1; vu.is_active = True; vu.save()
+        vp, _ = UserProfile.objects.get_or_create(user=vu)
+        v = Vendor.objects.create(user=vu, user_profile=vp, vendor_name='N Kitchen', vendor_slug='n-kitchen', is_approved=True, vendor_license='x.jpg')
+        o = Order.objects.create(user=c, order_number='N1', first_name='C', last_name='U', email='c9@x.com', address='a', city='b', pin_code='1', total=100, subtotal=100, total_tax=0, tax_data={}, payment_method='PayPal', status='Accepted', is_ordered=True)
+        o.vendors.add(v)
+        self.client.force_login(vu)
+        r = self.client.post(reverse('update_order_status'), json.dumps({'order_number': 'N1', 'status': 'Preparing'}), content_type='application/json')
+        self.assertTrue(json.loads(r.content)['success'])
+        self.assertEqual(Notification.objects.filter(user=c).count(), 1)
