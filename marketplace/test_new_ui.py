@@ -214,3 +214,23 @@ class SeoTests(TestCase):
         r = self.client.get('/sitemap.xml')
         self.assertEqual(r.status_code, 200)
         self.assertTrue(b'<urlset' in r.content)
+
+
+import tempfile
+
+
+class SeedDemoTests(TestCase):
+    def test_seed_is_idempotent_and_removable(self):
+        from django.core.management import call_command
+        from vendor.models import Vendor
+        from menu.models import FoodItem
+        with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
+            call_command('seed_demo_restaurants', verbosity=0)
+            n = Vendor.objects.filter(vendor_slug__startswith='demo-').count()
+            self.assertEqual(n, 8)
+            call_command('seed_demo_restaurants', verbosity=0)
+            self.assertEqual(Vendor.objects.filter(vendor_slug__startswith='demo-').count(), 8)
+            self.assertTrue(FoodItem.objects.filter(vendor__vendor_slug='demo-dosa-corner').exists())
+            self.assertContains(self.client.get(reverse('marketplace')), 'Dosa Corner')
+            call_command('seed_demo_restaurants', '--remove', verbosity=0)
+            self.assertEqual(Vendor.objects.filter(vendor_slug__startswith='demo-').count(), 0)
