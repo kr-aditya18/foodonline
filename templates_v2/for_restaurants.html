@@ -1,3 +1,55 @@
 {% extends "base.html" %}
-{% block title %}For restaurants | FoodOnline{% endblock %}
-{% block content %}<section class="sec"><div class="wrap"><h1>For restaurants</h1><p><a class="btn primary" href="{% url 'registerVendor' %}">Register your restaurant</a></p></div></section>{% endblock %}
+{% load static ui_extras %}
+{% block title %}Sell food online with FoodOnline | For restaurants{% endblock %}
+{% block meta_description %}Register your restaurant, get approved, add your menu and start taking orders. You set your delivery radius and are paid the full food amount on every order.{% endblock %}
+{% block json_ld %}<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How long does approval take?", "acceptedAnswer": {"@type": "Answer", "text": "Every restaurant is reviewed by our team. You get an email as soon as a decision is made."}}, {"@type": "Question", "name": "When can customers order from me?", "acceptedAnswer": {"@type": "Answer", "text": "Only while you are open and only if they are inside your delivery radius."}}, {"@type": "Question", "name": "What do I get paid on an order with an offer?", "acceptedAnswer": {"@type": "Answer", "text": "The full food amount. FoodOnline pays for the offer and for any wallet points used."}}, {"@type": "Question", "name": "Can I cancel an order?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. You can cancel before it is completed. Wallet points the customer used are returned."}}]}</script>{% endblock %}
+{% block content %}
+<section class="sec herowrap hot"><div class="plate-bg" aria-hidden="true"></div><div class="wrap grid split" style="align-items:center">
+  <div>
+    <h1 class="hero" style="font-size:60px;line-height:1.05;margin-bottom:18px">Your kitchen, <span class="grad">online by tonight.</span></h1>
+    <p class="muted" style="font-size:20px;max-width:50ch;margin-bottom:28px">Register, get approved, add your menu and start taking orders. You choose how far you deliver, and you are paid the full food amount on every order.</p>
+    <div class="row" style="gap:12px"><a class="btn primary lg" href="{% url 'registerVendor' %}">Register your restaurant</a>{% if not user.is_authenticated %}<a class="btn lg" href="{% url 'login' %}">Restaurant log in</a>{% endif %}</div>
+  </div>
+  <div class="stack" style="--g:14px" aria-hidden="true">
+    <div class="mock"><div class="row between"><b>New order #1005</b><span class="status warn">Accepted</span></div><div class="bar a"></div><div class="bar" style="width:80%"></div><div class="row between sm muted"><span>2 items</span><b style="color:var(--ink)">&#8377;460</b></div></div>
+    <div class="mock" style="animation-delay:-2s"><div class="row between"><b>Delivery radius</b><span class="cap"><b>10 km</b></span></div><div class="bar" style="width:90%"></div><div class="bar a"></div></div>
+  </div>
+</div></section>
+<section style="padding:56px 0"><div class="wrap grid g3">
+  <div><div class="big"><span data-count="100" data-suf="%">100%</span></div><p class="muted" style="margin-top:8px;max-width:30ch">of the food amount is paid to you, even when a customer has an offer</p></div>
+  <div><div class="big"><span data-count="50" data-suf=" km">50 km</span></div><p class="muted" style="margin-top:8px;max-width:30ch">is the largest delivery radius you can set. The smallest is 1 km</p></div>
+  <div><div class="big"><span data-count="3" data-suf=" steps">3 steps</span></div><p class="muted" style="margin-top:8px;max-width:30ch">from sign-up to your first order</p></div>
+</div></section>
+<section style="padding-bottom:72px"><div class="wrap">
+  <h2 style="font-size:38px;margin-bottom:8px">From sign-up to your first order</h2>
+  <p class="muted" style="margin-bottom:24px;max-width:56ch">Watch the whole setup in about a minute. Tick off each step, and finish all seven to unlock a launch reward.</p>
+  <div class="pl" id="plwrap"><div class="pl-list" id="pllist"></div><div class="pl-stage" id="plstage" aria-live="off"></div></div>
+  <div class="row" style="margin-top:14px;gap:10px"><button class="btn" id="plpp" type="button" aria-pressed="false">Pause</button><button class="btn" id="plre" type="button">Replay</button></div>
+</div></section>
+<section style="padding-bottom:72px"><div class="wrap"><h2 style="font-size:38px;margin-bottom:24px">Everything a kitchen needs</h2>
+<div class="lrow"><h3>{% icon "list" 22 %}Menu builder</h3><p class="muted">Categories and dishes with photos, prices and a sold-out switch.</p></div>
+<div class="lrow"><h3>{% icon "bag" 22 %}Live orders</h3><p class="muted">Accepted, Preparing, Out for delivery, Completed. One tap moves each order on.</p></div>
+<div class="lrow"><h3>{% icon "pin" 22 %}Your delivery area</h3><p class="muted">Set a radius from 1 to 50 km. Customers outside it cannot order.</p></div>
+<div class="lrow"><h3>{% icon "tag" 22 %}Offers paid by us</h3><p class="muted">First-order discounts and coupons are funded by FoodOnline, not by you.</p></div>
+<div class="lrow"><h3>{% icon "clock" 22 %}Opening hours</h3><p class="muted">Set hours for each day. Customers can only order while you are open.</p></div>
+<div class="lrow"><h3>{% icon "chat" 22 %}Kitchen assistant</h3><p class="muted">Ask for waiting orders and today’s sales, in plain words.</p></div>
+</div></section>
+<section style="padding-bottom:72px"><div class="wrap"><h2 style="font-size:38px;margin-bottom:6px">Plans</h2><p class="muted" style="margin-bottom:20px">A proposal, not final. Prices are not decided, so none are shown.</p>
+<div class="scrollx"><table class="table cmp"><thead><tr><th></th><th>Starter</th><th>Growth</th><th>Chain</th></tr></thead><tbody>
+<tr><td>Menu builder</td><td>{% icon "check" 18 %}</td><td>{% icon "check" 18 %}</td><td>{% icon "check" 18 %}</td></tr>
+<tr><td>Live orders</td><td>{% icon "check" 18 %}</td><td>{% icon "check" 18 %}</td><td>{% icon "check" 18 %}</td></tr>
+<tr><td>Opening hours</td><td>{% icon "check" 18 %}</td><td>{% icon "check" 18 %}</td><td>{% icon "check" 18 %}</td></tr>
+<tr><td>Kitchen assistant</td><td><span class="muted">&ndash;</span></td><td>{% icon "check" 18 %}</td><td>{% icon "check" 18 %}</td></tr>
+<tr><td>Sales insights</td><td><span class="muted">&ndash;</span></td><td>{% icon "check" 18 %}</td><td>{% icon "check" 18 %}</td></tr>
+<tr><td>Many restaurants, one login</td><td><span class="muted">&ndash;</span></td><td><span class="muted">&ndash;</span></td><td>{% icon "check" 18 %}</td></tr>
+<tr><td>Priority support</td><td><span class="muted">&ndash;</span></td><td><span class="muted">&ndash;</span></td><td>{% icon "check" 18 %}</td></tr>
+</tbody></table></div></div></section>
+<section style="padding-bottom:72px"><div class="wrap" style="max-width:760px"><h2 style="font-size:38px;margin-bottom:12px">Questions</h2>
+<details class="faq"><summary>How long does approval take?</summary><p>Every restaurant is reviewed by our team. You get an email as soon as a decision is made.</p></details>
+<details class="faq"><summary>When can customers order from me?</summary><p>Only while you are open and only if they are inside your delivery radius.</p></details>
+<details class="faq"><summary>What do I get paid on an order with an offer?</summary><p>The full food amount. FoodOnline pays for the offer and for any wallet points used.</p></details>
+<details class="faq"><summary>Can I cancel an order?</summary><p>Yes. You can cancel before it is completed. Wallet points the customer used are returned.</p></details>
+</div></section>
+<section style="background:var(--ink);color:var(--bg)"><div class="wrap sec row between" style="align-items:center"><h2 style="font-size:40px;max-width:18ch;line-height:1.08">Ready to open your doors?</h2><a class="btn lg" href="{% url 'registerVendor' %}" style="border-color:var(--bg);color:var(--bg)">Register your restaurant</a></div></section>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'ui/landing.js' %}"></script>{% endblock %}

@@ -1,0 +1,50 @@
+/* Landing page for restaurant owners: animated onboarding player + count-up. */
+(function () {
+  var ICON = {"check": "<path d=\"M5 12.5l4.5 4.5L19 7.5\"/>", "pin": "<path d=\"M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z\"/><circle cx=\"12\" cy=\"9.5\" r=\"2.5\"/>", "bell": "<path d=\"M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z\"/><path d=\"M10 21a2 2 0 0 0 4 0\"/>", "flame": "<path d=\"M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.5 1 2 1.8 2C10 8 11 5 12 3z\"/>"};
+  function ic(n, s) { return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[n] || '') + '</svg>'; }
+  var REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (s) { return document.querySelector(s); };
+  var PLS = [
+    ['Register your restaurant', 'Name, address and licence. Pin your exact spot on the map.'],
+    ['Get approved', 'We review every restaurant and email you the result.'],
+    ['Build your menu', 'Add categories, then dishes with a price and a description.'],
+    ['Set hours and delivery area', 'Pick opening hours for each day and a delivery radius.'],
+    ['Go live', 'Customers near you see your restaurant while you are open.'],
+    ['Receive your first order', 'Accept it, cook it, send it out and mark it complete.'],
+    ['Get paid in full', 'You receive the whole food amount, even with an offer.']];
+  var PL = { i: 0, play: !REDUCE, timer: null, vis: false, obs: null }, MS = 4400;
+  var sc = {
+    0: function () { return '<div class="sc"><h4>Restaurant details</h4><div class="ln"><span class="muted sm" style="min-width:70px">Name</span><span class="ty" style="--w:11ch">Spice Route</span></div><div class="ln"><span class="muted sm" style="min-width:70px">Address</span><span class="ty" style="--w:26ch;--d:1.2s;animation-duration:1.4s">12, Brigade Road, Bengaluru</span></div><div class="ln an" style="--d:2.4s"><span class="muted sm" style="min-width:70px">Licence</span><span class="cap">' + ic('check', 14) + ' licence.pdf</span></div><div class="mm an" style="--d:.2s"><div class="pn">' + ic('pin', 34) + '</div></div></div>'; },
+    1: function () { return '<div class="sc"><h4>Review status</h4><div class="panel" style="padding:18px"><div class="ok-row"><span class="spin2"></span><b>Under review</b></div><p class="muted sm" style="margin-top:6px">Our team is checking your details.</p></div><div class="panel an g" style="padding:18px;--d:1.6s"><div class="ok-row"><b>Approved</b></div></div><div class="toast an s" style="--d:2.2s;position:relative;animation-duration:.5s"><div>' + ic('bell', 20) + '</div><div><b>Congratulations! Your restaurant has been approved.</b><span>Email sent to the owner</span></div></div></div>'; },
+    2: function () { var d = [['Paneer tikka', 'Char-grilled cottage cheese, mint chutney', '\u20b9180'], ['Chilli chicken', 'Wok-tossed with green chilli and soy', '\u20b9220'], ['Garlic naan', 'Butter, garlic, fresh coriander', '\u20b960']];
+      return '<div class="sc"><h4>Menu</h4><div class="row" style="gap:8px"><span class="chip on an" style="--d:.2s">Starters</span><span class="chip an" style="--d:.5s">Mains</span></div>' + d.map(function (x, k) { return '<div class="ln an s" style="--d:' + (.8 + k * .7) + 's;justify-content:space-between;min-height:58px"><span><b>' + x[0] + '</b><br><span class="muted xs">' + x[1] + '</span></span><b>' + x[2] + '</b></div>'; }).join('') + '</div>'; },
+    3: function () { var h = [['Mon to Fri', '11:00 AM to 11:30 PM'], ['Saturday', '11:00 AM to 12:00 AM'], ['Sunday', 'Closed']];
+      return '<div class="sc"><h4>Opening hours</h4>' + h.map(function (x, k) { return '<div class="ln an" style="--d:' + (.2 + k * .4) + 's;justify-content:space-between"><b>' + x[0] + '</b><span class="muted">' + x[1] + '</span></div>'; }).join('') + '<h4 style="margin-top:6px">Delivery radius</h4><div class="mm an" style="--d:1.4s"><div class="pn" style="animation-delay:0s">' + ic('pin', 34) + '</div><div class="rd" style="animation-delay:1.8s"></div><span class="rl">10 km</span></div></div>'; },
+    4: function () { return '<div class="sc"><h4>What customers see near MG Road</h4><div class="ln an" style="--d:.2s;min-height:64px;justify-content:space-between"><span style="display:flex;gap:12px;align-items:center"><span class="tile" style="width:44px;height:44px;background:var(--t2);display:flex;align-items:center;justify-content:center">' + ic('flame', 22) + '</span><span><b>Spice Route</b><br><span class="muted xs">North Indian \u00b7 about 0.7 km</span></span></span><span style="text-align:right"><b style="color:var(--ok)">Open</b><br><span class="muted xs">Until 11:30 PM</span></span></div><div class="ln" style="opacity:.55;min-height:64px;justify-content:space-between"><span><b>Green Bowl</b><br><span class="muted xs">Salads and wraps \u00b7 about 1.9 km</span></span><b style="color:var(--ok)">Open</b></div><div class="note an" style="--d:1.2s"><b>You are live.</b> Customers inside your 10 km radius can order.</div></div>'; },
+    5: function () { return '<div class="sc"><div class="toast an s" style="position:relative;--d:.2s"><div>' + ic('bell', 20) + '</div><div><b>New order #1001</b><span>Riya Sharma \u00b7 2 items</span></div></div><div class="panel an" style="--d:.9s;padding:18px"><div class="row between"><b>Order #1001</b><span class="status warn">Accepted</span></div><p class="muted sm" style="margin:4px 0 10px">1 \u00d7 Paneer tikka \u00b7 1 \u00d7 Butter chicken</p><div class="stg">' + [0, 1, 2, 3].map(function (k) { return '<i style="--d:' + (1.5 + k * .7) + 's"></i>'; }).join('') + '</div><div class="row between xs muted" style="margin-top:6px"><span>Accepted</span><span>Preparing</span><span>Out</span><span>Done</span></div></div></div>'; },
+    6: function () { return '<div class="sc"><h4>Order #1001 \u00b7 payout</h4><div class="panel" style="padding:18px"><div class="bill an" style="--d:.2s"><span>Food amount</span><b>\u20b9460.00</b></div><div class="bill an" style="--d:.7s"><span class="muted">Customer offer, paid by FoodOnline</span><span class="muted">\u2013\u20b9100.00</span></div><div class="bill an" style="--d:1.2s;border-top:1px solid var(--line);margin-top:8px;padding-top:10px"><b>You receive</b><b style="color:var(--ok);font-size:22px">\u20b9460.00</b></div></div></div>'; },
+    7: function () { return '<div class="sc"><div class="reward an g"><div class="ok-row">' + ic('check', 22) + '<b>Checklist complete</b></div><div class="rt">Featured at the top of the marketplace for 7 days</div><p class="muted sm">A launch reward for finishing setup and your first order.</p><p class="xs muted" style="margin-top:8px">Proposal. Not built yet.</p></div></div>'; } };
+  var CK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+  function list() { var l = $('#pllist'); if (!l) return;
+    l.innerHTML = PLS.map(function (s, k) { var done = PL.i > k || PL.i === 7, on = PL.i === k, fresh = done && PL.i === k + 1;
+      return '<button type="button" class="pli ' + (done ? 'done' : '') + ' ' + (on ? 'on' : '') + ' ' + (fresh ? 'fresh' : '') + '" data-k="' + k + '"><span class="ck">' + CK + '</span><span><b>' + esc(s[0]) + '</b><span class="d">' + esc(s[1]) + '</span><i class="pbar"><u style="animation-duration:' + MS + 'ms"></u></i></span></button>'; }).join(''); }
+  function confetti() { var cols = ['#D6402A', '#E8B04A', '#5FC98B', '#EBC9A6', '#FF7C64']; for (var i = 0; i < 46; i++) { var c = document.createElement('i'); c.className = 'conf'; c.style.left = (10 + Math.random() * 80) + 'vw'; c.style.background = cols[i % 5]; c.style.setProperty('--dx', (Math.random() * 160 - 80) + 'px'); c.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg'); c.style.animationDelay = (Math.random() * .4) + 's'; document.body.appendChild(c); (function (n) { setTimeout(function () { n.remove(); }, 3200); })(c); } }
+  function show() { var st = $('#plstage'); if (!st) return; clearTimeout(PL.timer); st.innerHTML = sc[PL.i](); list();
+    var w = $('#plwrap'); if (w) w.classList.toggle('paused', !PL.play);
+    if (PL.i === 7 && !REDUCE) confetti();
+    var b = $('#plpp'); if (b) { b.textContent = PL.play ? 'Pause' : 'Play'; b.setAttribute('aria-pressed', String(!PL.play)); }
+    if (PL.play && PL.vis && !REDUCE) PL.timer = setTimeout(function () { PL.i = PL.i >= 7 ? 0 : PL.i + 1; show(); }, PL.i === 7 ? 5200 : MS); }
+  var wrap = $('#plwrap'); if (!wrap) return;
+  show();
+  if ('IntersectionObserver' in window) { PL.obs = new IntersectionObserver(function (es) { var v = es[0].isIntersecting; if (v && !PL.vis) { PL.vis = true; show(); } else if (!v) { PL.vis = false; clearTimeout(PL.timer); } }, { threshold: .35 }); PL.obs.observe(wrap); } else { PL.vis = true; show(); }
+  document.addEventListener('click', function (e) {
+    var it = e.target.closest('.pli'); if (it) { PL.i = +it.dataset.k; PL.play = !REDUCE; PL.vis = true; show(); return; }
+    if (e.target.closest('#plpp')) { PL.play = !PL.play; PL.vis = true; show(); }
+    if (e.target.closest('#plre')) { PL.i = 0; PL.play = !REDUCE; PL.vis = true; show(); } });
+  /* count-up numbers */
+  document.querySelectorAll('[data-count]').forEach(function (el) { var n = +el.dataset.count, suf = el.dataset.suf || '';
+    if (REDUCE || !('IntersectionObserver' in window)) { el.textContent = n + suf; return; }
+    var o = new IntersectionObserver(function (es) { if (!es[0].isIntersecting) return; o.disconnect(); var t0 = performance.now();
+      (function step(t) { var p = Math.min(1, (t - t0) / 1200); el.textContent = Math.round(n * (1 - Math.pow(1 - p, 3))) + suf; if (p < 1) requestAnimationFrame(step); })(t0); }); o.observe(el); });
+})();
