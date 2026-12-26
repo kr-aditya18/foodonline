@@ -204,3 +204,13 @@ class NotificationTests(TestCase):
         r = self.client.post(reverse('update_order_status'), json.dumps({'order_number': 'N1', 'status': 'Preparing'}), content_type='application/json')
         self.assertTrue(json.loads(r.content)['success'])
         self.assertEqual(Notification.objects.filter(user=c).count(), 1)
+
+
+class SeoTests(TestCase):
+    def test_robots_and_sitemap(self):
+        r = self.client.get('/robots.txt')
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(b'Sitemap:' in r.content and b'Disallow: /admin/' in r.content)
+        r = self.client.get('/sitemap.xml')
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(b'<urlset' in r.content)
