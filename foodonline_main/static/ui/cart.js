@@ -31,6 +31,7 @@ $(function () {
   }
   $(document).on('click', '.add_to_cart', function (e) {
     e.preventDefault(); var url = $(this).data('url'), id = $(this).data('id');
+    try { var la = localStorage.getItem('nav_lat'), lo = localStorage.getItem('nav_lng'); if (la && lo) url += (url.indexOf('?') > -1 ? '&' : '?') + 'lat=' + encodeURIComponent(la) + '&lng=' + encodeURIComponent(lo); } catch (x) {}
     ajax(url, function (r) { $('#cart_counter').text(r.cart_counter.cart_count); bump(); $('#qty-' + id).text(r.qty); ctl(id, r.qty); amounts(r.cart_amount); UI.toast('success', 'Added to cart'); changed(); });
   });
   $(document).on('click', '.decrease_cart', function (e) {

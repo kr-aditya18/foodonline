@@ -109,6 +109,14 @@ def _delivery_area_error(request, cart_items):
     from vendor.geo import parse_point, delivery_check
     point = parse_point(request.POST.get('delivery_lat'), request.POST.get('delivery_lng'))
     if not point:
+        # Address typed by hand (no map pick): fall back to the pin saved on the profile.
+        try:
+            from accounts.models import UserProfile
+            prof = UserProfile.objects.get(user=request.user)
+            point = parse_point(prof.latitude, prof.longitude)
+        except Exception:
+            point = None
+    if not point:
         return None
     problems, seen = [], set()
     for item in cart_items:
