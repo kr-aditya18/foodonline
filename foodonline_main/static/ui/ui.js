@@ -120,3 +120,22 @@
   window.alert = function (m) { toast('error', String(m)); };
   window.UI = { toast: toast, modal: modal, closeModal: closeModal, showLoader: showLoader, hideLoader: hideLoader };
 })();
+
+/* Confirm before destructive actions: <form data-confirm="..."> or <button data-confirm="..."> */
+(function () {
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-confirm],a[data-confirm]'), f = e.target.closest('form[data-confirm]');
+    var el = b || (f && e.target.closest('button[type=submit],input[type=submit]') ? f : null);
+    if (!el || el.dataset.confirmed) return;
+    var msg = el.dataset.confirm; if (!msg) return;
+    e.preventDefault(); e.stopPropagation();
+    var btn = b || e.target.closest('button[type=submit],input[type=submit]');
+    window.UI.modal({ title: 'Are you sure?', desc: msg, primaryText: 'Yes, continue', secondaryText: 'Cancel', danger: true,
+      onPrimary: function () {
+        var form = btn && btn.form ? btn.form : f;
+        el.dataset.confirmed = '1';
+        if (b && b.tagName === 'A') { location.href = b.href; return; }
+        if (form && form.requestSubmit) form.requestSubmit(btn); else if (form) form.submit();
+      } });
+  }, true);
+})();
