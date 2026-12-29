@@ -17,11 +17,7 @@ FoodOnline is a Django marketplace where customers order from multiple vendors i
 
 ## Architecture
 
-<p align="center"><img src="./images/aws-architecture-animated.svg" alt="Animated simple view of the FoodOnline AWS architecture" width="100%"></p>
-
-*Simple animated view. The full original diagram is below.*
-
-![AWS Architecture Diagram](./images/aws-architecture.png)
+<p align="center"><img src="./images/aws-architecture-flow.svg" alt="Animated step by step flow: browser, DNS, internet gateway, Nginx, Django, database and S3" width="100%"></p>
 
 - Custom VPC (`ap-south-1`) with public and private subnets
 - EC2 running the Dockerized Django app behind Nginx, SSL via Let's Encrypt
