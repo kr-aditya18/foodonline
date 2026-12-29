@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" role="img" aria-labelledby="t d">
+  <title id="t">FoodOnline</title>
+  <desc id="d">Multi-vendor food delivery marketplace</desc>
+  <style>
+    .bg{fill:#12261f}
+    .sweep{fill:url(#g);animation:sweep 7s ease-in-out infinite}
+    .route{fill:none;stroke:#f4e9d8;stroke-width:3;stroke-linecap:round;stroke-dasharray:2 14;opacity:.55;animation:dash 3s linear infinite}
+    .pin{fill:#ff5a4d}
+    .pulse{fill:none;stroke:#ff5a4d;stroke-width:3;transform-box:fill-box;transform-origin:center;animation:pulse 2.4s ease-out infinite}
+    .pulse.b{animation-delay:1.2s}
+    .title{font:800 64px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;fill:#f4e9d8;animation:rise 1s ease-out both}
+    .sub{font:500 22px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;fill:#c9d8cf;animation:rise 1s .25s ease-out both}
+    @keyframes sweep{0%,100%{transform:translateX(-300px)}50%{transform:translateX(300px)}}
+    @keyframes dash{to{stroke-dashoffset:-32}}
+    @keyframes pulse{0%{transform:scale(.4);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+    @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+  </style>
+  <defs>
+    <linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#ff5a4d" stop-opacity="0"/><stop offset=".5" stop-color="#ff5a4d" stop-opacity=".16"/><stop offset="1" stop-color="#ff5a4d" stop-opacity="0"/></linearGradient>
+    <clipPath id="c"><rect width="1200" height="240" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect class="bg" width="1200" height="240"/>
+    <rect class="sweep" x="450" width="300" height="240"/>
+    <path class="route" d="M70 190 C 260 40, 420 230, 600 110 S 980 30, 1130 150"/>
+    <g transform="translate(1000 78)">
+      <circle class="pulse" r="16"/><circle class="pulse b" r="16"/>
+      <path class="pin" d="M0 -26 C 14 -26 22 -16 22 -6 C 22 10 0 30 0 30 C 0 30 -22 10 -22 -6 C -22 -16 -14 -26 0 -26 Z"/>
+      <circle r="8" fill="#12261f"/>
+    </g>
+    <text class="title" x="64" y="118">FoodOnline</text>
+    <text class="sub" x="66" y="160">Order from many restaurants in one checkout</text>
+  </g>
+</svg>
