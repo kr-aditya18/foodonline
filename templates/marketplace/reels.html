@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+  .reels { height: calc(100vh - 80px); height: calc(100dvh - 80px); overflow-y: auto;
+           scroll-snap-type: y mandatory; background: #111; }
+  .reel { position: relative; height: 100%; max-width: 480px; margin: 0 auto;
+          scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; }
+  .reel img { width: 100%; height: 100%; object-fit: cover; }
+  .reel-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 16px 20px;
+               background: linear-gradient(transparent, rgba(0,0,0,.9)); }
+  .reels .reel-info, .reels .reel-info p, .reels .reel-info h3, .reels .reel-info a { color: #fff !important; }
+  .reel-info h3 { margin: 0 0 4px; font-size: 20px; }
+  .reel-info p { margin: 0 0 6px; }
+  .reel-btn { display: inline-block; border: 0; border-radius: 24px; padding: 10px 22px;
+              background: #c33332; font-weight: 700; }
+  .reel-near { position: sticky; top: 8px; z-index: 2; display: block; height: 32px; margin: 0 auto -32px;
+               border: 0; border-radius: 20px; padding: 0 16px; background: #fff; font-weight: 700; }
+  .reel-empty { padding: 80px 16px; text-align: center; }
+  .reels .reel-empty p { color: #fff !important; }
+</style>
+
+<div class="reels">
+  {% if reels and not has_location %}
+    <button type="button" class="reel-near" id="reel-near">Show nearby first</button>
+  {% endif %}
+
+  {% for item in reels %}
+    <section class="reel">
+      <img src="{{ item.review.image.url }}" alt="{{ item.food.food_title }}"
+           {% if not forloop.first %}loading="lazy"{% endif %}>
+      <div class="reel-info">
+        <h3>{{ item.food.food_title }} · ₹{{ item.food.price|floatformat:"-2" }}</h3>
+        <p>
+          <a href="{% url 'vendor_detail' item.vendor.vendor_slug %}">{{ item.vendor.vendor_name }}</a>
+          {% if item.distance_km is not None %}· {{ item.distance_km }} km{% endif %}
+        </p>
+        <p>★ {{ item.review.rating }} · {{ item.review.customer.first_name|default:"A customer" }}{% if item.review.comment %}: {{ item.review.comment|truncatechars:120 }}{% endif %}</p>
+        {% if item.is_open %}
+          <button type="button" class="reel-btn add_to_cart" data-id="{{ item.food.id }}"
+                  data-url="{% url 'add_to_cart' item.food.id %}">Order this</button>
+        {% else %}
+          <p><strong>Closed right now</strong></p>
+        {% endif %}
+      </div>
+    </section>
+  {% empty %}
+    <div class="reel-empty"><p>No food photos yet. Add one when you review your next order.</p></div>
+  {% endfor %}
+</div>
+
+<script>
+  // The header height differs between phone and desktop, so fit the feed to what is left.
+  var feed = document.querySelector('.reels');
+  function fitFeed() {
+    feed.style.height = (window.innerHeight - (feed.getBoundingClientRect().top + window.scrollY)) + 'px';
+  }
+  window.addEventListener('resize', fitFeed);
+  window.addEventListener('load', fitFeed);
+  fitFeed();
+
+  var nearButton = document.getElementById('reel-near');
+  if (nearButton) {
+    nearButton.addEventListener('click', function () {
+      if (!navigator.geolocation) { nearButton.textContent = 'Location not supported'; return; }
+      nearButton.textContent = 'Finding you…';
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        window.location.search = '?lat=' + pos.coords.latitude.toFixed(5) +
+                                 '&lng=' + pos.coords.longitude.toFixed(5);
+      }, function () { nearButton.textContent = 'Location unavailable'; });
+    });
+  }
+</script>
+{% endblock content %}

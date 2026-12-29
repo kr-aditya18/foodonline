@@ -45,7 +45,12 @@ class Order(models.Model):
     state = models.CharField(max_length=15, blank=True)
     city = models.CharField(max_length=50)
     pin_code = models.CharField(max_length=10)
-    total = models.DecimalField(max_digits=10, decimal_places=2)
+    total = models.DecimalField(max_digits=10, decimal_places=2)  # amount the customer pays (after offers and wallet)
+    subtotal = models.DecimalField(max_digits=10, decimal_places=2, default=0)   # food value; the restaurant is paid this in full
+    offer_discount = models.DecimalField(max_digits=10, decimal_places=2, default=0)  # funded by FoodOnline
+    offer_label = models.CharField(max_length=80, blank=True)
+    coupon_code = models.CharField(max_length=30, blank=True)
+    wallet_used = models.DecimalField(max_digits=10, decimal_places=2, default=0)    # funded by FoodOnline
     tax_data = models.JSONField(blank=True, help_text="Data format: {'tax_type':{'tax_percentage':'tax_amount'}}")
     total_tax = models.DecimalField(max_digits=10, decimal_places=2)
     payment_method = models.CharField(max_length=25)

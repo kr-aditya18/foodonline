@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Add new food item | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "includes/v_shell_open.html" %}
+    <a class="sm muted" href="{% url 'menu_builder' %}">Back to menu builder</a>
+    <h1 style="font-size:30px;margin:10px 0 16px">Add new food item</h1>
+    <form action="{% url 'add_food' %}" method="POST" enctype="multipart/form-data" class="panel stack" style="--g:16px;max-width:620px">
+      {% csrf_token %}
+      {% include "includes/form_errors.html" %}
+      <div class="field"><label>Food title</label>{{ form.food_title }}</div>
+      <div class="field"><label>Category</label>{{ form.category }}</div>
+      <div class="field"><label>Description</label>{{ form.description }}</div>
+      <div class="grid g2" style="--g:14px">
+        <div class="field"><label>Price</label>{{ form.price }}</div>
+        <div class="field"><label>Image</label>{{ form.image }}</div>
+      </div>
+      <label class="row" style="gap:10px;flex-wrap:nowrap;align-items:center"><span>{{ form.is_available }}</span> Available for ordering</label>
+      <div class="row" style="gap:10px"><button type="submit" class="btn primary lg">Create</button></div>
+    </form>
+  </div>
+</div></section>
+{% endblock %}

@@ -9,6 +9,7 @@ from .models import Cart
 from .context_processors import get_cart_counter, get_cart_amounts
 from django.contrib.auth.decorators import login_required
 from vendor.utils import is_open_now, get_vendor_hours_context, vendors_by_distance
+from vendor.stats import restaurant_stats
 from orders.forms import OrderForm
 from marketplace.context_processors import get_cart_amounts
 
@@ -25,10 +26,8 @@ def marketplace(request):
         is_approved=True, user__is_active=True
     ).select_related('user_profile')
 
-    vendor_list = [
-        {'vendor': vendor, 'is_open': is_open_now(vendor)}
-        for vendor in vendors
-    ]
+    from .cards import build_vendor_list
+    vendor_list = build_vendor_list(vendors)
 
     return render(request, 'marketplace/listings.html', {
         'vendor_list' : vendor_list,
@@ -51,8 +50,20 @@ def vendor_detail(request, vendor_slug):
 
     hours_ctx = get_vendor_hours_context(vendor)
 
+    food_ids = [f.id for c in categories for f in c.fooditems.all()]
+    stats = restaurant_stats(vendor, food_ids)
+    for c in categories:
+        for f in c.fooditems.all():
+            f.stat = stats['dishes'].get(f.id)
+    loc = vendor.user_profile.location
+    vendor_lat = loc.y if loc else None
+    vendor_lng = loc.x if loc else None
+
     return render(request, 'marketplace/vendor_detail.html', {
         'vendor'              : vendor,
+        'stats'               : stats,
+        'vendor_lat'          : vendor_lat,
+        'vendor_lng'          : vendor_lng,
         'categories'          : categories,
         'cart_quantities_json': json.dumps(cart_quantities),
         'today_slot'          : hours_ctx['today_slot'],
@@ -83,6 +94,11 @@ def add_to_cart(request, food_id):
             'message': 'This restaurant is currently closed.',
         })
 
+    # Outside the restaurant's delivery radius: do not let the dish into the cart.
+    area_msg = _delivery_area_message(request, fooditem.vendor)
+    if area_msg:
+        return JsonResponse({'status': 'failed', 'message': area_msg})
+
     cart_item, created = Cart.objects.get_or_create(
         user=request.user, fooditems=fooditem, defaults={'quantity': 1}
     )
@@ -96,6 +112,32 @@ def add_to_cart(request, food_id):
         'qty': cart_item.quantity,
         'cart_amount': get_cart_amounts(request),
     })
+
+
+def _delivery_area_message(request, vendor):
+    """Message when the customer's known location is outside this restaurant's radius, else None.
+
+    The location comes from the header location (?lat=&lng=) and falls back to the saved profile pin.
+    An unknown location never blocks (same rule as place_order).
+    """
+    from django.conf import settings as _s
+    if not getattr(_s, 'DELIVERY_RADIUS_ENFORCED', True):
+        return None
+    from vendor.geo import parse_point, delivery_check
+    point = parse_point(request.GET.get('lat'), request.GET.get('lng'))
+    if not point:
+        try:
+            prof = UserProfile.objects.get(user=request.user)
+            point = parse_point(prof.latitude, prof.longitude)
+        except UserProfile.DoesNotExist:
+            point = None
+    if not point:
+        return None
+    ok, dist, radius = delivery_check(vendor, point)
+    if ok:
+        return None
+    return '%s delivers within %d km and you are about %.1f km away. Pick a restaurant closer to you.' % (
+        vendor.vendor_name, radius, dist)
 
 
 # ─── DECREASE CART ──────────────────────────────────────────────────────────
@@ -220,7 +262,8 @@ def search(request):
             Q(user_profile__state__icontains=location_query)
         )
 
-    vendor_list = [{'vendor': v, 'is_open': is_open_now(v)} for v in vendors]
+    from .cards import build_vendor_list
+    vendor_list = build_vendor_list(vendors)
     short_address = city or (address[:40] + '...' if len(address) > 40 else address)
 
     context = {
@@ -260,14 +303,63 @@ def checkout(request):
         'pin_code'   : user_profile.pincode,
     }
 
+    saved = request.session.pop('billing_data', None) or {}
+    default_values.update({k: v for k, v in saved.items() if v and k != 'payment_method'})
     form = OrderForm(initial=default_values)
     cart_amounts = get_cart_amounts(request)
+    from promotions.views import pricing_for_cart, pricing_json, selections
+    from promotions.wallet import sweep_stale_holds
+    sweep_stale_holds(request.user)
+    pricing = pricing_for_cart(request)
+    promo_coupon, promo_wallet = selections(request)
 
     context = {
         'form'        : form,
         'cart_items'  : cart_items,
         'subtotal'    : cart_amounts['subtotal'],
         'tax_dict'    : cart_amounts['tax_dict'],
-        'grand_total' : cart_amounts['grand_total'],
+        'grand_total' : pricing['payable'],
+        'pricing'     : pricing,
+        'pricing_json': json.dumps(pricing_json(pricing)),
+        'promo_coupon': promo_coupon,
+        'promo_wallet': promo_wallet,
+        'selected_payment': saved.get('payment_method', ''),
+        'delivery_lat': _profile_point(user_profile)[0],
+        'delivery_lng': _profile_point(user_profile)[1],
     }
     return render(request, 'marketplace/checkout.html', context)
+
+
+def _profile_point(user_profile):
+    from vendor.geo import parse_point
+    pt = parse_point(user_profile.latitude, user_profile.longitude)
+    return pt if pt else ('', '')
+
+# ─── CART SUMMARY (used by the side panel of the new restaurant page) ───────────
+def cart_summary(request):
+    """Read-only JSON of the current cart and bill. Nothing here changes any data."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'authenticated': False, 'lines': []})
+    from promotions.views import pricing_for_cart
+    items = Cart.objects.filter(user=request.user).select_related('fooditems').order_by('created_at')
+    lines = [{'id': i.fooditems_id, 'name': i.fooditems.food_title, 'qty': i.quantity,
+              'amount': f'{i.fooditems.price * i.quantity:.2f}'} for i in items]
+    out = {'authenticated': True, 'lines': lines, 'enabled': False}
+    if not lines:
+        return JsonResponse(out)
+    try:
+        p = pricing_for_cart(request)
+        first = p.get('first_offer')
+        nudge = None
+        if first and first.get('too_small'):
+            gap = first['min_order'] - p['subtotal']
+            if gap > 0:
+                nudge = f'{gap:.0f}'
+        out.update({'enabled': bool(p['enabled']), 'subtotal': f"{p['subtotal']:.2f}", 'tax': f"{p['tax']:.2f}",
+                    'offer_amount': f"{p['offer_amount']:.2f}", 'offer_label': p['offer_label'],
+                    'payable': f"{p['payable']:.2f}", 'nudge': nudge})
+    except Exception:
+        amounts = get_cart_amounts(request)
+        out.update({'subtotal': f"{amounts['subtotal']:.2f}", 'tax': f"{amounts['tax']:.2f}",
+                    'offer_amount': '0.00', 'offer_label': '', 'payable': f"{amounts['grand_total']:.2f}", 'nudge': None})
+    return JsonResponse(out)

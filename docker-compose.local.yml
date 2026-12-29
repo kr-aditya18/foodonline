@@ -1,0 +1,46 @@
+# Local testing on your own computer (Windows/Mac/Linux with Docker Desktop).
+#   docker compose -f docker-compose.local.yml up --build
+# Then open http://localhost:8000
+# Nothing here is used by the AWS or Render deployments.
+# Optional: put API keys (OPENROUTER_API_KEY, GROQ_API_KEY, ...) in a file named .env.local
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: foodonline
+      POSTGRES_USER: foodonline
+      POSTGRES_PASSWORD: localpass
+    volumes:
+      - localpgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foodonline -d foodonline"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      DJANGO_SETTINGS_MODULE: foodonline_main.settings
+      SECRET_KEY: local-dev-only-not-a-secret-key-0123456789
+      DEBUG: "True"
+      DB_NAME: foodonline
+      DB_USER: foodonline
+      DB_PASSWORD: localpass
+      DB_HOST: db
+      DB_PORT: "5432"
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+
+volumes:
+  localpgdata:

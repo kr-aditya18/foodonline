@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}My account | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "customers/cover.html" %}
+<section class="sec-s"><div class="wrap acct-grid">
+  <div>{% include 'includes/c_sidebar.html' %}</div>
+  <div>
+    <div class="row between" style="margin-bottom:12px"><h1 style="font-size:30px">Recent orders</h1><a href="{% url 'my_orders' %}" class="btn sm">View all</a></div>
+    <div class="scrollx"><table class="table table-stack">
+      <thead><tr><th>Order</th><th>Date</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for order in orders %}
+      <tr><td data-l="Order"><a class="acc b" href="{% url 'order_detail' order.order_number %}">#{{ order.order_number }}</a></td><td data-l="Date">{{ order.created_at|date:"M d, Y" }}</td><td data-l="Total">₹ {{ order.total }}</td><td data-l="Payment">{{ order.payment_method }}</td><td data-l="Status">{% include "includes/status.html" with status=order.status %}</td></tr>
+      {% empty %}
+      <tr><td colspan="5" class="muted" style="padding:28px 0">No orders yet. <a class="acc b" href="{% url 'marketplace' %}">Start ordering</a></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+</div></section>
+{% endblock %}

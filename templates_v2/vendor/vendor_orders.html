@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Orders | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "includes/v_shell_open.html" %}
+    <h1 style="font-size:30px;margin-bottom:12px">Orders</h1>
+    <p class="note" style="margin-bottom:16px"><b>Payout info.</b> Payouts are processed every Monday. Earnings from completed orders will be transferred within 3 to 5 business days.</p>
+    <div class="field" style="max-width:320px;margin-bottom:12px"><label for="ord-q">Search orders</label><input id="ord-q" type="search" placeholder="Order number, customer or status"></div>
+    <div class="scrollx"><table class="table table-stack" id="ordersTable">
+      <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Your subtotal</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for item in orders_data %}
+      <tr><td data-l="Order">#{{ item.order.order_number }}</td><td data-l="Date">{{ item.order.created_at|date:"M d, Y" }}</td><td data-l="Customer">{{ item.order.name }}</td><td data-l="Your subtotal">&#8377; {{ item.subtotal|floatformat:2 }}</td><td data-l="Status">{% include "includes/status.html" with status=item.order.status %}</td><td><a href="{% url 'vendor_order_detail' item.order.order_number %}" class="btn sm">View</a></td></tr>
+      {% empty %}
+      <tr><td colspan="6" class="muted" style="padding:28px 0">No orders found.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+</div></section>
+{% endblock %}
+{% block extra_js %}<script>
+document.getElementById('ord-q').addEventListener('input', function () {
+  var q = this.value.toLowerCase();
+  document.querySelectorAll('#ordersTable tbody tr').forEach(function (r) { r.style.display = r.textContent.toLowerCase().indexOf(q) > -1 ? '' : 'none'; });
+});
+</script>{% endblock %}

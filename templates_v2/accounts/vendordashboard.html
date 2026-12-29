@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}Restaurant dashboard | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "includes/v_shell_open.html" %}
+    <h1 style="font-size:30px;margin-bottom:16px">Overview</h1>
+    <div class="grid g3" style="--g:16px;margin-bottom:32px">
+      <div class="panel"><span class="muted sm">Total orders</span><b class="disp" style="font-size:34px;display:block">{{ total_orders }}</b></div>
+      <div class="panel"><span class="muted sm">Total revenue</span><b class="disp" style="font-size:34px;display:block">&#8377; {{ total_revenue|floatformat:2 }}</b></div>
+      <div class="panel"><span class="muted sm">This month</span><b class="disp" style="font-size:34px;display:block">&#8377; {{ current_month_revenue|floatformat:2 }}</b></div>
+    </div>
+    <div class="row between" style="margin-bottom:12px">
+      <h2 style="font-size:22px">Recent orders</h2>
+      <div class="field" style="min-width:170px"><select id="order-filter" aria-label="Filter orders"><option value="all">All time</option><option value="today">Today</option><option value="week">This week</option><option value="month">This month</option></select></div>
+    </div>
+    <div class="scrollx"><table class="table table-stack" id="orders-table">
+      <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Subtotal</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for item in recent_orders_data %}
+      <tr class="order-row" data-order-number="{{ item.order.order_number }}" data-created="{{ item.order.created_at|date:'Y-m-d' }}">
+        <td data-l="Order"><a class="acc b" href="{% url 'vendor_order_detail' item.order.order_number %}">#{{ item.order.order_number }}</a></td>
+        <td data-l="Date">{{ item.order.created_at|date:"M d, Y" }}</td>
+        <td data-l="Customer">{{ item.order.name }}</td>
+        <td data-l="Subtotal">&#8377; {{ item.subtotal|floatformat:2 }}</td>
+        <td data-l="Status">
+          <span class="field" style="display:inline-block"><select class="status-dropdown" data-order="{{ item.order.order_number }}" aria-label="Order status" style="height:38px;font-weight:600">
+            {% for value, label in status_choices %}<option value="{{ value }}" {% if item.order.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select></span>
+          <span class="status-msg sm" style="margin-left:8px;display:none"></span>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="muted" style="padding:28px 0">No orders yet. Once customers order, they show up here.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+</div></section>
+{% endblock %}
+{% block extra_js %}
+<script>
+document.querySelectorAll('.status-dropdown').forEach(function (select) {
+  select.addEventListener('change', function () {
+    var msg = this.parentElement.parentElement.querySelector('.status-msg');
+    msg.style.display = 'inline'; msg.className = 'status-msg sm muted'; msg.textContent = 'Saving…';
+    fetch("{% url 'update_order_status' %}", {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+      body: JSON.stringify({ order_number: this.dataset.order, status: this.value })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      if (data.success) { msg.className = 'status-msg sm ok'; msg.textContent = 'Saved'; setTimeout(function () { msg.style.display = 'none'; }, 2000); }
+      else { msg.className = 'status-msg sm bad'; msg.textContent = data.error || 'Failed'; }
+    }).catch(function () { msg.className = 'status-msg sm bad'; msg.textContent = 'Network error'; });
+  });
+});
+document.getElementById('order-filter').addEventListener('change', function () {
+  var f = this.value, now = new Date();
+  document.querySelectorAll('.order-row').forEach(function (row) {
+    var d = row.dataset.created; if (!d || f === 'all') { row.style.display = ''; return; }
+    var rd = new Date(d), show = false;
+    if (f === 'today') show = rd.toDateString() === now.toDateString();
+    else if (f === 'week') { var w = new Date(now); w.setDate(now.getDate() - 7); show = rd >= w; }
+    else if (f === 'month') show = rd.getMonth() === now.getMonth() && rd.getFullYear() === now.getFullYear();
+    row.style.display = show ? '' : 'none';
+  });
+});
+</script>
+{% endblock %}

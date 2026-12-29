@@ -3,6 +3,7 @@ from . import views
 
 urlpatterns = [
     path('chat/',                views.chat_api,                name='ai_chat'),
+    path('agent/action/',        views.agent_action,            name='ai_agent_action'),
     path('clear-session/',       views.clear_session,           name='ai_clear_session'),
     path('history/',             views.get_history,             name='ai_history'),
     path('status/',              views.assistant_status,        name='ai_status'),

@@ -1,0 +1,87 @@
+{% load static ui_extras %}
+{% wallet_points user as wpts %}
+<header class="top" id="main-navbar">
+  <div class="wrap">
+    <a href="{% if user.is_authenticated and user.role == 1 %}{% url 'vendordashboard' %}{% else %}{% url 'home' %}{% endif %}" class="logo" aria-label="FoodOnline home">Food<b>Online</b></a>
+    <nav class="nav" aria-label="Main">
+      {% if user.is_authenticated and user.role == 1 %}
+        <a href="{% url 'vendordashboard' %}" class="{% if request.path == '/vendor/' %}cur{% endif %}">Dashboard</a>
+        <a href="{% url 'vendor_my_orders' %}" class="{% if 'vendor/orders' in request.path or 'vendor_my_orders' in request.path %}cur{% endif %}">Orders</a>
+        <a href="{% url 'menu_builder' %}" class="{% if 'menu-builder' in request.path %}cur{% endif %}">Menu</a>
+        <a href="{% url 'opening_hours' %}" class="{% if 'opening' in request.path %}cur{% endif %}">Hours</a>
+      {% else %}
+        <a href="{% url 'marketplace' %}" class="{% if request.path == '/marketplace/' %}cur{% endif %}">Marketplace</a>
+        <a href="{% url 'reels' %}" class="{% if 'reels' in request.path %}cur{% endif %}">Reels</a>
+        {% if not user.is_authenticated %}<a href="{% url 'for_restaurants' %}" class="{% if 'for-restaurants' in request.path %}cur{% endif %}">For restaurants</a>{% endif %}
+      {% endif %}
+    </nav>
+    <div class="grow"></div>
+
+    {% if not user.is_authenticated or user.role != 1 %}
+    <div class="locchip hide-m">
+      {% icon "pin" 16 %}
+      <label for="nav-location-input" class="sr">Delivery location</label>
+      <input type="text" id="nav-location-input" placeholder="Enter delivery location" autocomplete="off">
+      <button class="detect-btn" id="nav-detect-btn" title="Use my location" aria-label="Use my location" type="button"><i class="icon-target5"></i></button>
+      <ul id="nav-suggestions"></ul>
+    </div>
+    {% endif %}
+    {% if wpts is not None %}<a href="{% url 'wallet' %}" class="cap hide-m wallet-cap">{% icon "wallet" 16 %}<b>{{ wpts }}</b> points</a>{% endif %}
+
+    <button class="icon-btn theme-btn" type="button" data-theme-toggle aria-label="Switch light and dark theme" title="Theme">
+      <span class="sun">{% icon "sun" %}</span><span class="moon">{% icon "moon" %}</span>
+    </button>
+    {% if user.is_authenticated %}
+    <div style="position:relative">
+      <button class="icon-btn" type="button" data-pop="bell-pop" id="bell-btn" aria-label="Notifications" aria-expanded="false" data-feed="{% url 'notifications_feed' %}" data-read="{% url 'notifications_read' %}">{% icon "bell" %}<span class="badge" id="bell-count" hidden>0</span></button>
+      <div class="menu-pop bell-pop" id="bell-pop" hidden>
+        <div class="row between" style="padding:6px 12px 10px"><b>Notifications</b><a href="{% url 'notifications' %}" class="sm acc" style="padding:0">See all</a></div>
+        <div id="bell-list"><p class="muted sm" style="padding:8px 12px">Loading…</p></div>
+      </div>
+    </div>
+    {% endif %}
+    {% if user.is_authenticated and user.role == 2 %}
+    <a href="{% url 'cart' %}" class="icon-btn" title="Cart" aria-label="Cart">{% icon "cart" %}<span class="badge" id="cart_counter">{{ cart_count }}</span></a>
+    {% endif %}
+    {% if user.is_authenticated %}
+    <div style="position:relative">
+      <button class="icon-btn" type="button" data-pop="acct-pop" aria-label="Account menu" aria-expanded="false">{% icon "user" %}</button>
+      <div class="menu-pop" id="acct-pop" hidden>
+        {% if user.role == 1 %}
+          <a href="{% url 'vprofile' %}">Restaurant profile</a><a href="{% url 'vendor_my_orders' %}">Orders</a>
+        {% else %}
+          <a href="{% url 'custdashboard' %}">My account</a><a href="{% url 'my_orders' %}">My orders</a><a href="{% url 'wallet' %}">Wallet</a><a href="{% url 'cprofile' %}">Profile settings</a>
+        {% endif %}
+        <a href="{% url 'logout' %}">Sign out</a>
+      </div>
+    </div>
+    {% else %}
+    <a href="{% url 'login' %}" class="b hide-m" style="font-size:15px">Sign in</a>
+    <a href="{% url 'registerUser' %}" class="btn primary hide-m">Create account</a>
+    {% endif %}
+    <button class="icon-btn burger" id="nav-hamburger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobile-drawer">{% icon "menu" %}</button>
+  </div>
+
+  <div class="drawer" id="mobile-drawer">
+    {% if not user.is_authenticated or user.role != 1 %}
+    <div class="locchip" style="width:100%">
+      {% icon "pin" 16 %}
+      <label for="nav-location-input-mobile" class="sr">Delivery location</label>
+      <input type="text" id="nav-location-input-mobile" placeholder="Enter delivery location" autocomplete="off" style="flex:1;width:auto">
+      <button class="detect-btn" id="nav-detect-btn-mobile" title="Use my location" aria-label="Use my location" type="button"><i class="icon-target5"></i></button>
+    </div>
+    {% endif %}
+    {% if user.is_authenticated and user.role == 1 %}
+      <a href="{% url 'vendordashboard' %}">Dashboard</a><a href="{% url 'vendor_my_orders' %}">Orders</a><a href="{% url 'menu_builder' %}">Menu</a><a href="{% url 'opening_hours' %}">Hours</a>
+    {% else %}
+      <a href="{% url 'marketplace' %}">Marketplace</a><a href="{% url 'reels' %}">Reels</a>
+      {% if not user.is_authenticated %}<a href="{% url 'for_restaurants' %}">For restaurants</a>{% endif %}
+    {% endif %}
+    {% if user.is_authenticated %}
+      {% if user.role != 1 %}<a href="{% url 'custdashboard' %}">My account</a><a href="{% url 'my_orders' %}">My orders</a><a href="{% url 'wallet' %}">Wallet{% if wpts is not None %} ({{ wpts }} points){% endif %}</a>{% endif %}
+      <a href="{% url 'logout' %}">Sign out</a>
+    {% else %}
+      <a href="{% url 'login' %}">Sign in</a><a href="{% url 'registerUser' %}">Create account</a><a href="{% url 'registerVendor' %}">Register your restaurant</a>
+    {% endif %}
+  </div>
+</header>

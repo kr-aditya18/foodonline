@@ -16,6 +16,19 @@ from . import views
 from django.conf import settings
 from django.conf.urls.static import static
 from marketplace import views as MarketplaceViews
+from marketplace.reels import reels
+from django.contrib.sitemaps.views import sitemap as sitemap_view
+from .sitemaps import SITEMAPS
+
+
+def robots_txt(request):
+    from django.http import HttpResponse
+    lines = ['User-agent: *',
+             'Disallow: /admin/', 'Disallow: /accounts/', 'Disallow: /cart/', 'Disallow: /checkout/',
+             'Disallow: /orders/', 'Disallow: /ai/', 'Disallow: /marketplace/cart/',
+             'Allow: /',
+             'Sitemap: %s://%s/sitemap.xml' % (request.scheme, request.get_host())]
+    return HttpResponse('\n'.join(lines) + '\n', content_type='text/plain')
 
 
 def health_check(request):
@@ -25,7 +38,10 @@ def health_check(request):
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('health/', health_check),
+    path('robots.txt', robots_txt),
+    path('sitemap.xml', sitemap_view, {'sitemaps': SITEMAPS}, name='sitemap'),
     path('', views.home, name='home'),
+    path('for-restaurants/', views.for_restaurants, name='for_restaurants'),
     path('accounts/', include('accounts.urls')),
     path('vendor/', include('vendor.urls')),
     path('marketplace/', include('marketplace.urls')),
@@ -35,9 +51,11 @@ urlpatterns = [
     # Adding namespace= in both places = RecursionError on every page load.
     path('ai/', include('ai_assistant.urls')),
 
+    path('reels/', reels, name='reels'),
     path('cart/', MarketplaceViews.cart, name='cart'),
     path('search/', MarketplaceViews.search, name='search'),
     path('checkout/', MarketplaceViews.checkout, name='checkout'),
+    path('promotions/', include('promotions.urls')),
     path('orders/', include('orders.urls')),
     path('demo/checkout/', include('orders.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

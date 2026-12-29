@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Add category | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "includes/v_shell_open.html" %}
+    <a class="sm muted" href="{% url 'menu_builder' %}">Back to menu builder</a>
+    <h1 style="font-size:30px;margin:10px 0 16px">Add new category</h1>
+    <form action="{% url 'add_category' %}" method="POST" class="panel stack" style="--g:16px;max-width:620px">
+      {% csrf_token %}
+      {% include "includes/form_errors.html" %}
+      <div class="field"><label>Category name</label>{{ form.category_name }}</div>
+      <div class="field"><label>Description</label>{{ form.description }}</div>
+      <button type="submit" class="btn primary lg" style="align-self:flex-start">Create</button>
+    </form>
+  </div>
+</div></section>
+{% endblock %}

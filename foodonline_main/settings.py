@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.gis',
+    'django.contrib.sitemaps',
     'accounts.apps.AccountsConfig',
     'vendor',
     'menu',
@@ -32,6 +33,7 @@ INSTALLED_APPS = [
     'customers',
     'orders',
     'ai_assistant',
+    'promotions',
 ]
 
 MIDDLEWARE = [
@@ -47,10 +49,14 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = 'foodonline_main.urls'
 
+# New UI switch. Off (default) = the original site, unchanged.
+# On = files in templates_v2/ override same-named files in templates/.
+NEW_UI = config('NEW_UI', default=False, cast=bool)
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': ['templates'],
+        'DIRS': (['templates_v2'] if NEW_UI else []) + ['templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -188,3 +194,20 @@ LOGGING = {
         },
     },
 }
+
+# Delivery-area check (straight-line distance vs each restaurant's delivery radius).
+# Set DELIVERY_RADIUS_ENFORCED=False to turn the check off without a deploy of code.
+DELIVERY_RADIUS_ENFORCED = config('DELIVERY_RADIUS_ENFORCED', default=True, cast=bool)
+
+# ── Wallet and offers (switch everything off with PROMOS_ENABLED=False) ──────
+PROMOS_ENABLED = config('PROMOS_ENABLED', default=True, cast=bool)
+WALLET_SIGNUP_BONUS = config('WALLET_SIGNUP_BONUS', default=200, cast=int)        # points; 1 point = Rs 1
+WALLET_MAX_PERCENT = config('WALLET_MAX_PERCENT', default=50, cast=int)           # max share of a bill paid by points
+FIRST_ORDERS_COUNT = config('FIRST_ORDERS_COUNT', default=3, cast=int)
+FIRST_ORDERS_PERCENT = config('FIRST_ORDERS_PERCENT', default=50, cast=int)
+FIRST_ORDERS_MAX_DISCOUNT = config('FIRST_ORDERS_MAX_DISCOUNT', default=100, cast=int)
+FIRST_ORDERS_MIN_ORDER = config('FIRST_ORDERS_MIN_ORDER', default=149, cast=int)
+
+# Photos reach the assistant as base64 inside JSON. A 5 MB photo becomes about
+# 6.7 MB, above Django's 2.5 MB default, so the request was rejected with a 400.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024

@@ -17,6 +17,9 @@ urlpatterns = [
     path('reset_password_validate/<uidb64>/<token>/',views.reset_password_validate, name = 'reset_password_validate'),
     path('reset_password/',views.reset_password, name = 'reset_password'),
     
+    path('notifications/', views.notifications_page, name='notifications'),
+    path('notifications/feed/', views.notifications_feed, name='notifications_feed'),
+    path('notifications/read/', views.notifications_read, name='notifications_read'),
     path('vendor/',include('vendor.urls')),
     path('customer',include('customers.urls')),
 ]

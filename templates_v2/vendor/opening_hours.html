@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% load vendor_filters %}
+{% block title %}Opening hours | FoodOnline{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block content %}
+{% include "includes/v_shell_open.html" %}
+    <h1 style="font-size:30px;margin-bottom:6px">Opening hours</h1>
+    <p class="muted" style="margin-bottom:20px">Define your weekly schedule. Customers see it on your restaurant page, and ordering pauses when you are closed.</p>
+
+    <div class="panel" style="margin-bottom:24px">
+      <h2 style="font-size:18px;margin-bottom:14px">Add a time slot</h2>
+      <div class="grid g3" style="--g:14px;align-items:end">
+        <div class="field"><label for="oh-day">Day</label><select id="oh-day">{% for value, label in days %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="field" id="from-group"><label for="oh-from">Opens at</label><input type="time" id="oh-from" value="09:00"></div>
+        <div class="field" id="to-group"><label for="oh-to">Closes at</label><input type="time" id="oh-to" value="22:00"></div>
+      </div>
+      <div class="row between" style="margin-top:16px">
+        <label class="row" style="gap:10px;flex-wrap:nowrap;align-items:center;cursor:pointer"><input type="checkbox" id="oh-closed" style="width:20px;height:20px"> Closed all day</label>
+        <button class="btn primary" type="button" onclick="addOpeningHour()">Add</button>
+      </div>
+    </div>
+
+    <div class="grid g2" style="--g:14px">
+      {% for day_value, day_name in days %}
+      {% with day_hours=opening_hours|filter_day:day_value %}
+      <div class="panel" style="padding:18px" id="day-card-{{ day_value }}">
+        <div class="row between" style="margin-bottom:8px">
+          <b style="font-size:17px">{{ day_name }}</b>
+          <span class="cap {% if day_hours %}{% if day_hours.0.is_closed %}bad{% else %}ok{% endif %}{% endif %}" id="tag-{{ day_value }}"><b>{% if day_hours %}{% if day_hours.0.is_closed %}Closed{% else %}{{ day_hours|length }} slot{{ day_hours|length|pluralize }}{% endif %}{% else %}No hours{% endif %}</b></span>
+          <span id="dot-{{ day_value }}" hidden></span>
+        </div>
+        <div id="slots-{{ day_value }}">
+          {% if not day_hours %}<div class="muted sm" id="empty-{{ day_value }}">No time slots added yet</div>
+          {% else %}{% for oh in day_hours %}
+          <div class="oh-slot-row row between" id="oh-row-{{ oh.id }}" style="padding:8px 0;border-top:1px solid var(--line);flex-wrap:nowrap">
+            {% if oh.is_closed %}<span class="t-closed muted">Closed all day</span>{% else %}<span class="t-open">{{ oh.from_hour }} &rarr; {{ oh.to_hour }}</span>{% endif %}
+            <button type="button" class="btn sm" aria-label="Remove slot" onclick="deleteOpeningHour({{ oh.id }}, {{ day_value }})">Remove</button>
+          </div>
+          {% endfor %}{% endif %}
+        </div>
+      </div>
+      {% endwith %}
+      {% endfor %}
+    </div>
+  </div>
+</div></section>
+{% endblock %}
+{% block extra_js %}
+<script>
+const CSRF = '{{ csrf_token }}';
+const ADD_URL = '{% url "add_opening_hour" %}';
+const DEL_BASE = '/vendor/opening-hours/delete/';
+document.getElementById('oh-closed').addEventListener('change', function () {
+  document.getElementById('from-group').style.opacity = this.checked ? .3 : 1;
+  document.getElementById('to-group').style.opacity = this.checked ? .3 : 1;
+});
+function toast(msg, type) { UI.toast(type === 'error' ? 'error' : 'success', msg); }
+function to12h(val) {
+  if (!val) return '';
+  var p = val.split(':'), h = parseInt(p[0]), m = parseInt(p[1]), ampm = h >= 12 ? 'PM' : 'AM';
+  if (h === 0) h = 12; else if (h > 12) h -= 12;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ' ' + ampm;
+}
+function addOpeningHour() {
+  var day = document.getElementById('oh-day').value, fromRaw = document.getElementById('oh-from').value, toRaw = document.getElementById('oh-to').value, is_closed = document.getElementById('oh-closed').checked;
+  if (!is_closed) {
+    if (!fromRaw || !toRaw) { toast('Please enter both opening and closing times.', 'error'); return; }
+    if (fromRaw >= toRaw) { toast('Opening time must be before closing time.', 'error'); return; }
+  }
+  var from_hour = to12h(fromRaw), to_hour = to12h(toRaw);
+  fetch(ADD_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF }, body: JSON.stringify({ day: day, from_hour: from_hour, to_hour: to_hour, is_closed: is_closed }) })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.status === 'success') { toast('Hours added successfully!'); insertSlot(data.id, parseInt(day), from_hour, to_hour, is_closed); }
+      else toast(data.message || 'Error adding hours.', 'error');
+    }).catch(function () { toast('Network error. Try again.', 'error'); });
+}
+function insertSlot(id, day, from_hour, to_hour, is_closed) {
+  var e = document.getElementById('empty-' + day); if (e) e.remove();
+  var row = document.createElement('div');
+  row.className = 'oh-slot-row row between'; row.id = 'oh-row-' + id;
+  row.style.cssText = 'padding:8px 0;border-top:1px solid var(--line);flex-wrap:nowrap';
+  var s = document.createElement('span');
+  if (is_closed) { s.className = 't-closed muted'; s.textContent = 'Closed all day'; } else { s.className = 't-open'; s.textContent = from_hour + ' \u2192 ' + to_hour; }
+  var b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = 'Remove'; b.setAttribute('aria-label', 'Remove slot');
+  b.onclick = function () { deleteOpeningHour(id, day); };
+  row.appendChild(s); row.appendChild(b);
+  document.getElementById('slots-' + day).appendChild(row);
+  refreshDayStatus(day);
+}
+function deleteOpeningHour(id, day) {
+  fetch(DEL_BASE + id + '/', { method: 'DELETE', headers: { 'X-CSRFToken': CSRF } })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.status === 'success') {
+        toast('Slot removed.');
+        var r = document.getElementById('oh-row-' + id); if (r) r.remove();
+        var slots = document.getElementById('slots-' + day);
+        if (!slots.querySelector('.oh-slot-row')) { slots.innerHTML = '<div class="muted sm" id="empty-' + day + '">No time slots added yet</div>'; }
+        refreshDayStatus(day);
+      } else toast(data.message || 'Could not remove.', 'error');
+    }).catch(function () { toast('Network error.', 'error'); });
+}
+function refreshDayStatus(day) {
+  var rows = document.getElementById('slots-' + day).querySelectorAll('.oh-slot-row'), tag = document.getElementById('tag-' + day), b = tag.querySelector('b');
+  if (!rows.length) { tag.className = 'cap'; b.textContent = 'No hours'; }
+  else { var closed = !!rows[0].querySelector('.t-closed'); tag.className = 'cap ' + (closed ? 'bad' : 'ok'); b.textContent = closed ? 'Closed' : rows.length + ' slot' + (rows.length > 1 ? 's' : ''); }
+}
+</script>
+{% endblock %}
