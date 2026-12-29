@@ -51,8 +51,11 @@ def registerUser(request):
             # send verification email
             mail_subject = 'Please activate your account'
             email_template = 'accounts/emails/account_verification_email.html'
-            send_verification_email(request,user,mail_subject,email_template)
-            messages.success(request,message="Your account has been registered successfully.")
+            sent = send_verification_email(request,user,mail_subject,email_template)
+            if sent:
+                messages.success(request, f"Account created. We sent an activation link to {email}. Open it to activate your account, then log in. Check your spam folder if you do not see it.")
+            else:
+                messages.warning(request, "Account created, but we could not send the activation email. Please contact support so we can activate your account.")
             return redirect('registerUser')
     else:
         form = UserForm()
@@ -90,8 +93,11 @@ def registerVendor(request):
             # send verification email
             mail_subject = 'Please activate your account'
             email_template = 'accounts/emails/account_verification_email.html'
-            send_verification_email(request,user,mail_subject,email_template)
-            messages.success(request,'Your account has been registered successfully! Please wait for approval.')
+            sent = send_verification_email(request,user,mail_subject,email_template)
+            if sent:
+                messages.success(request, f"Restaurant account created. We sent an activation link to {email}. Open it to activate your account. After that, your restaurant goes live once we approve it.")
+            else:
+                messages.warning(request, "Restaurant account created, but we could not send the activation email. Please contact support so we can activate your account.")
             return redirect('registerVendor')
         else:
             print('Invalid form')
@@ -124,11 +130,14 @@ def activate(request, uidb64, token):
                     messages.success(request, "Welcome gift: 200 FoodOnline wallet points are in your wallet.")
             except Exception:
                 logging.getLogger(__name__).exception('signup bonus failed')
-        messages.success(request, "Congratulations! Your account is activated.")
-        return redirect('myAccount')
+        if user.role == User.VENDOR:
+            messages.success(request, "Your email is verified and your account is active. Please log in. Your restaurant goes live once we approve it.")
+        else:
+            messages.success(request, "Your email is verified and your account is active. Please log in.")
+        return redirect('myAccount' if request.user.is_authenticated else 'login')
     else:
-        messages.error(request, 'Invalid activation link')
-        return redirect('myAccount')
+        messages.error(request, 'This activation link is invalid or has expired. Please register again or contact support.')
+        return redirect('login')
 
 def login(request):
     if request.user.is_authenticated:

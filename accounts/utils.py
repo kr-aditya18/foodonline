@@ -85,11 +85,13 @@ def send_verification_email(request, user, mail_subject, email_template):
     try:
         mail.send(fail_silently=False)
         logger.info(f'[EMAIL OK] subject="{mail_subject}" to={user.email}')
+        return True
     except Exception as e:
         logger.error(
             f'[EMAIL FAILED] subject="{mail_subject}" to={user.email} '
             f'error={type(e).__name__}: {e}'
         )
+        return False
 
 
 def send_notification(mail_subject, mail_template, context):
