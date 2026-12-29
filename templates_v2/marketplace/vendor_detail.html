@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ vendor.vendor_name }}{% if vendor.user_profile.city %}, {{ vendor.user_profile.city }}{% endif %} | Menu and online ordering | FoodOnline{% endblock %}
+{% block meta_description %}Order online from {{ vendor.vendor_name }}{% if vendor.user_profile.city %} in {{ vendor.user_profile.city }}{% endif %}. See the full menu, opening hours and ratings on FoodOnline.{% endblock %}
+{% block og_type %}restaurant.restaurant{% endblock %}
+{% block og_title_inner %}{{ vendor.vendor_name }} | FoodOnline{% endblock %}
+{% block og_image %}{% if vendor.user_profile.cover_photo %}{{ request.scheme }}://{{ request.get_host }}{{ vendor.user_profile.cover_photo.url }}{% elif vendor.user_profile.profile_picture %}{{ request.scheme }}://{{ request.get_host }}{{ vendor.user_profile.profile_picture.url }}{% else %}{{ request.scheme }}://{{ request.get_host }}{% static 'logo/foodOnlineLogo.png' %}{% endif %}{% endblock %}
+{% block json_ld %}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Restaurant","name":"{{ vendor.vendor_name|escapejs }}","url":"{{ request.scheme }}://{{ request.get_host }}{{ request.path }}"{% if vendor.user_profile.address %},"address":{"@type":"PostalAddress","streetAddress":"{{ vendor.user_profile.address|escapejs }}"{% if vendor.user_profile.city %},"addressLocality":"{{ vendor.user_profile.city|escapejs }}"{% endif %}{% if vendor.user_profile.state %},"addressRegion":"{{ vendor.user_profile.state|escapejs }}"{% endif %}{% if vendor.user_profile.pincode %},"postalCode":"{{ vendor.user_profile.pincode|escapejs }}"{% endif %}}{% endif %}{% if vendor.user_profile.profile_picture %},"image":"{{ request.scheme }}://{{ request.get_host }}{{ vendor.user_profile.profile_picture.url }}"{% endif %}{% if stats.rating and stats.reviews %},"aggregateRating":{"@type":"AggregateRating","ratingValue":"{{ stats.rating }}","reviewCount":"{{ stats.reviews }}"}{% endif %}}</script>
+{% endblock %}
+
+{% block content %}
+<section class="sec-s">
+  <div class="wrap">
+    <a class="sm muted" href="{% url 'marketplace' %}">Back to restaurants</a>
+    <div class="row between rh" style="align-items:flex-end;margin:14px 0 24px;gap:20px">
+      <div class="row" style="gap:20px;flex-wrap:nowrap;align-items:center">
+        <span class="tile" style="width:96px;height:96px;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center">
+          {% if vendor.user_profile.profile_picture %}<img src="{{ vendor.user_profile.profile_picture.url }}" alt="" width="96" height="96" style="width:100%;height:100%;object-fit:cover">{% else %}<span class="disp" style="font-size:36px">{{ vendor.vendor_name|slice:":1"|upper }}</span>{% endif %}
+        </span>
+        <div style="min-width:0">
+          <h1 style="font-size:48px;line-height:1.05;margin-bottom:8px">{{ vendor.vendor_name }}</h1>
+          {% if vendor.user_profile.address %}<p class="muted" style="margin-bottom:12px">{{ vendor.user_profile.address }}</p>{% endif %}
+          <div class="row" style="gap:8px" id="rd-capsules">
+            <span class="cap {% if is_open %}ok{% else %}bad{% endif %}"><b>{% if is_open %}Open now{% else %}Closed now{% endif %}</b></span>
+            {% if stats.rating %}<span class="cap" title="Average of verified customer reviews">★ <b>{{ stats.rating }}</b> ({{ stats.reviews }} rating{{ stats.reviews|pluralize }})</span>{% endif %}
+            {% if stats.orders_label %}<span class="cap" title="Paid orders, cancelled ones not counted"><b>{{ stats.orders_label }}</b> order{{ stats.orders|pluralize }}</span>{% endif %}
+            {% for b in stats.badges %}{% if b == 'Top rated' %}<span class="cap"><b>Top rated</b></span>{% elif b == 'Popular' %}<span class="cap"><b>Popular</b></span>{% else %}<span class="cap"><b>New</b> · no ratings yet</span>{% endif %}{% endfor %}
+            {% if vendor_lat is not None %}<span class="cap" id="rd-distance" style="display:none" data-lat="{{ vendor_lat|stringformat:'.6f' }}" data-lng="{{ vendor_lng|stringformat:'.6f' }}" title="Straight-line distance from the location you chose"></span>{% endif %}
+          </div>
+        </div>
+      </div>
+      <details class="panel" style="padding:14px 18px;min-width:230px">
+        <summary class="b" style="cursor:pointer;min-height:24px">Today: {% if today_slot %}{{ today_slot.from_hour }} – {{ today_slot.to_hour }}{% else %}Closed{% endif %}</summary>
+        <ul style="list-style:none;padding:0;margin:10px 0 0" class="sm">
+          {% if all_hours %}{% for slot in all_hours %}
+          <li class="row between" style="padding:4px 0;flex-wrap:nowrap"><span>{{ slot.day_name }}</span><span class="muted">{% if slot.is_closed %}Closed{% else %}{{ slot.from_hour }} – {{ slot.to_hour }}{% endif %}</span></li>
+          {% endfor %}{% else %}<li class="muted">Hours not set</li>{% endif %}
+        </ul>
+      </details>
+    </div>
+
+    {% if not is_open %}<div class="note" style="margin-bottom:24px"><b>Closed right now.</b> You can browse the menu, but ordering is paused until it opens.</div>{% endif %}
+
+    <div class="menu-grid rd-grid">
+      <div id="menu-item-list-6272">
+        <nav aria-label="Menu categories" class="row" style="gap:8px;margin-bottom:8px">
+          {% for category in categories %}<a class="chip" href="#menu-category-{{ category.id }}">{{ category }}</a>{% endfor %}
+        </nav>
+        {% for category in categories %}
+        <div id="menu-category-{{ category.id }}" style="scroll-margin-top:96px">
+          <h2 style="font-size:26px;margin:{% if forloop.first %}0{% else %}36px{% endif %} 0 4px">{{ category }}</h2>
+          {% if category.description %}<p class="muted sm">{{ category.description }}</p>{% endif %}
+          <div class="rlist">
+            {% for food in category.fooditems.all %}
+            <div class="dish">
+              <span class="tile" style="overflow:hidden;background:var(--t{% cycle '1' '2' '3' '4' '5' %});display:flex;align-items:center;justify-content:center">
+                {% if food.image %}<img src="{{ food.image.url }}" alt="{{ food }}" loading="lazy" width="104" height="104" style="width:100%;height:100%;object-fit:cover">{% else %}<span class="disp" style="font-size:34px">{{ food.food_title|slice:":1"|upper }}</span>{% endif %}
+              </span>
+              <div style="min-width:0">
+                <h3 style="font-size:19px;margin-bottom:4px">{{ food }}</h3>
+                {% if food.description %}<p class="muted sm" style="max-width:46ch;margin-bottom:10px">{{ food.description }}</p>{% endif %}
+                {% if food.stat %}
+                <div class="row" style="gap:8px">
+                  {% if food.stat.bestseller %}<span class="cap"><b>Bestseller</b></span>{% endif %}
+                  {% if food.stat.rating %}<span class="cap">★ <b>{{ food.stat.rating }}</b> ({{ food.stat.reviews }})</span>{% endif %}
+                  {% if food.stat.sold %}<span class="cap"><b>{{ food.stat.sold_label }}</b> ordered</span>{% endif %}
+                </div>
+                {% endif %}
+              </div>
+              <div class="act" style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:10px">
+                <b style="font-size:17px">&#8377;{{ food.price }}</b>
+                <div class="step">
+                  <button type="button" class="decrease_cart" data-id="{{ food.id }}" data-url="{% url 'decrease_cart' food.id %}" aria-label="Remove one {{ food }}">&minus;</button>
+                  <span id="qty-{{ food.id }}">0</span>
+                  <button type="button" class="add_to_cart" data-id="{{ food.id }}" data-url="{% url 'add_to_cart' food.id %}" aria-label="Add one {{ food }}">+</button>
+                </div>
+                <span id="add-menu-loader-{{ food.id }}"></span>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% empty %}
+        <p class="muted">This restaurant has not added its menu yet.</p>
+        {% endfor %}
+      </div>
+      <aside class="panel rd-side" aria-label="Your order">
+        <h2 style="font-size:22px;margin-bottom:12px">Your order</h2>
+        <div id="order-panel" data-url="{% url 'cart_summary' %}" data-cart="{% url 'cart' %}" data-login="{% url 'login' %}?next={{ request.path|urlencode }}"><p class="muted sm">Loading…</p></div>
+      </aside>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'ui/panel.js' %}"></script>
+<script>
+(function () {
+  var el = document.getElementById('rd-distance');
+  if (!el) return;
+  try {
+    var lat = parseFloat(localStorage.getItem('nav_lat')), lng = parseFloat(localStorage.getItem('nav_lng'));
+    if (isNaN(lat) || isNaN(lng)) return;
+    var vlat = parseFloat(el.dataset.lat), vlng = parseFloat(el.dataset.lng);
+    var R = 6371, rad = Math.PI / 180, dLat = (vlat - lat) * rad, dLng = (vlng - lng) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat * rad) * Math.cos(vlat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    var km = 2 * R * Math.asin(Math.sqrt(a));
+    el.textContent = 'about ' + (km < 1 ? 'under 1 km' : km.toFixed(1) + ' km') + ' away';
+    el.style.display = '';
+  } catch (e) {}
+})();
+var cartQuantities = {{ cart_quantities_json|default:"{}"|safe }};
+document.addEventListener("DOMContentLoaded", function () {
+  for (var foodId in cartQuantities) {
+    var label = document.getElementById('qty-' + foodId);
+    if (label) label.innerText = cartQuantities[foodId];
+  }
+});
+</script>
+{% endblock %}

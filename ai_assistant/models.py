@@ -221,3 +221,46 @@ class OnboardingTour(models.Model):
 
     def __str__(self):
         return f"{self.user.email} — step {self.tour_step} {'✅' if self.tour_completed else '⏳'}"
+
+class SupportTicket(models.Model):
+    """A customer problem (refund, wrong item, late delivery...) raised through the assistant."""
+    CATEGORY_CHOICES = [
+        ('refund',     'Refund request'),
+        ('wrong_item', 'Wrong or missing item'),
+        ('late',       'Late delivery'),
+        ('quality',    'Food quality'),
+        ('payment',    'Payment problem'),
+        ('cancelled',  'Cancelled order refund'),
+        ('other',      'Other'),
+    ]
+    STATUS_CHOICES = [
+        ('open',        'Open'),
+        ('in_progress', 'In progress'),
+        ('resolved',    'Resolved'),
+        ('rejected',    'Rejected'),
+    ]
+
+    ticket_number = models.CharField(max_length=20, unique=True, blank=True, null=True, db_index=True)
+    customer      = models.ForeignKey(User, on_delete=models.CASCADE, related_name='support_tickets')
+    order         = models.ForeignKey('orders.Order', on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='support_tickets')
+    vendor        = models.ForeignKey('vendor.Vendor', on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='support_tickets')
+    category      = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='other')
+    message       = models.TextField(max_length=1000)
+    status        = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
+    resolution_note = models.CharField(max_length=300, blank=True)
+    created_at    = models.DateTimeField(auto_now_add=True)
+    updated_at    = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.ticket_number} ({self.get_category_display()}, {self.status})'
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.ticket_number:
+            self.ticket_number = f'TKT-{self.pk:06d}'
+            super().save(update_fields=['ticket_number'])

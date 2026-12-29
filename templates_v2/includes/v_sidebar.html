@@ -1,0 +1,8 @@
+<nav class="side-nav" aria-label="Restaurant">
+  <a href="{% url 'vendordashboard' %}" class="{% if request.path == '/accounts/vendordashboard/' or request.path == '/accounts/vendor/' or request.path == '/vendor/' %}cur{% endif %}">Dashboard</a>
+  <a href="{% url 'vprofile' %}" class="{% if 'profile' in request.path %}cur{% endif %}">My restaurant</a>
+  <a href="{% url 'menu_builder' %}" class="{% if 'menu-builder' in request.path %}cur{% endif %}">Menu builder</a>
+  <a href="{% url 'opening_hours' %}" class="{% if 'opening-hours' in request.path %}cur{% endif %}">Opening hours</a>
+  <a href="{% url 'vendor_my_orders' %}" class="{% if 'my-orders' in request.path or '/orders/' in request.path %}cur{% endif %}">Orders</a>
+  <a href="{% url 'logout' %}">Log out</a>
+</nav>

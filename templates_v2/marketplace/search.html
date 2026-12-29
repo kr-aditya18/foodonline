@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% if keyword %}{{ keyword }} | Search{% else %}Search{% endif %} | FoodOnline{% endblock %}
+{% block robots %}noindex,follow{% endblock %}
+{% block content %}
+<section class="sec-s">
+  <div class="wrap">
+    <h1 style="font-size:44px;margin-bottom:8px">Search results</h1>
+    <p class="muted" style="margin-bottom:6px">
+      {% if keyword and address %}{{ vendor_count }} restaurant{{ vendor_count|pluralize }} for “{{ keyword }}” near “{{ address }}”
+      {% elif keyword %}{{ vendor_count }} restaurant{{ vendor_count|pluralize }} for “{{ keyword }}”
+      {% elif address %}{{ vendor_count }} restaurant{{ vendor_count|pluralize }} near “{{ address }}”
+      {% else %}All {{ vendor_count }} restaurant{{ vendor_count|pluralize }}{% endif %}
+    </p>
+    {% if has_coords %}<p class="muted sm" style="margin-bottom:6px">Sorted by nearest{% if radius %}, within {{ radius }} km{% endif %}. Distances are straight-line.</p>{% endif %}
+    <form action="{% url 'search' %}" method="GET" class="row" style="margin:18px 0 28px;align-items:flex-end">
+      <div class="field" style="flex:1 1 320px;max-width:460px"><label for="mq">Search again</label><input id="mq" type="text" name="rest_name" value="{{ keyword }}" placeholder="Biryani, pizza, coffee"></div>
+      <button class="btn primary" type="submit">Search</button>
+    </form>
+
+    <h2 style="font-size:26px;margin-bottom:4px">Restaurants <span class="cap">{{ vendor_count }}</span></h2>
+    <div class="rlist" id="rl" style="margin-bottom:48px">
+      {% for item in vendor_list %}{% include "includes/rest_row.html" %}{% empty %}
+      <div style="padding:32px 0"><b class="disp" style="font-size:20px">No restaurants found</b><p class="muted">Try a different name or location, or a larger distance.</p></div>
+      {% endfor %}
+    </div>
+
+    {% if keyword %}
+    <h2 style="font-size:26px;margin-bottom:16px">Dishes <span class="cap">{{ food_item_count }}</span></h2>
+    {% if food_items %}
+    <div class="grid g3" style="--g:24px">
+      {% for item in food_items %}
+      <a href="{% url 'vendor_detail' item.vendor.vendor_slug %}" class="stack" style="--g:6px;display:block">
+        <span class="tile" style="display:block;aspect-ratio:4/3;overflow:hidden;background:var(--t{% cycle '1' '2' '3' '4' '5' %})">
+          {% if item.image %}<img src="{{ item.image.url }}" alt="{{ item.food_title }}" loading="lazy" style="width:100%;height:100%;object-fit:cover">{% endif %}
+        </span>
+        <span class="row between" style="flex-wrap:nowrap"><b class="disp" style="font-size:18px">{{ item.food_title }}</b><b>₹{{ item.price }}</b></span>
+        <span class="muted sm">{{ item.vendor.vendor_name }}{% if item.vendor.user_profile.city %}, {{ item.vendor.user_profile.city }}{% endif %} · {{ item.category.category_name }}</span>
+        {% if item.description %}<span class="muted sm">{{ item.description|truncatechars:80 }}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">No dishes match “{{ keyword }}”. Try another dish name.</p>
+    {% endif %}
+    {% endif %}
+    {% if not vendor_list and not food_items %}<p style="margin-top:32px"><a class="btn" href="{% url 'home' %}">Back to home</a></p>{% endif %}
+  </div>
+</section>
+{% endblock %}

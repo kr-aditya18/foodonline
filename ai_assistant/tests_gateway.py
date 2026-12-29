@@ -133,7 +133,7 @@ class ChatFlowTests(TestCase):
     def test_order_question_gets_own_orders_only(self):
         self.client.force_login(self.cust)
         with mock.patch('requests.post', return_value=_resp(200, 'Your order is being prepared.')) as post:
-            r = self._chat('I want a refund for my order, what do I do about payment?')
+            r = self._chat('Can you explain what the payment id and status are for my most recent order, and who do I contact about it?')
         self.assertEqual(r.status_code, 200)
         sent = json.dumps(post.call_args.kwargs['json']['messages'])
         self.assertIn('ORD-MINE-1', sent)

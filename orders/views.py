@@ -1,4 +1,6 @@
+from django.contrib import messages
 from django.http import JsonResponse
+from django.urls import reverse
 from django.shortcuts import render, redirect
 from marketplace.views import Cart
 from marketplace.context_processors import get_cart_amounts
@@ -97,18 +99,57 @@ def get_razorpay_client():
 # place_order
 # ─────────────────────────────────────────────
 
+def _delivery_area_error(request, cart_items):
+    """Friendly message if any restaurant in the cart does not deliver to the chosen point.
+
+    Unknown location (no pin anywhere) never blocks an order.
+    """
+    if not getattr(settings, 'DELIVERY_RADIUS_ENFORCED', True):
+        return None
+    from vendor.geo import parse_point, delivery_check
+    point = parse_point(request.POST.get('delivery_lat'), request.POST.get('delivery_lng'))
+    if not point:
+        # Address typed by hand (no map pick): fall back to the pin saved on the profile.
+        try:
+            from accounts.models import UserProfile
+            prof = UserProfile.objects.get(user=request.user)
+            point = parse_point(prof.latitude, prof.longitude)
+        except Exception:
+            point = None
+    if not point:
+        return None
+    problems, seen = [], set()
+    for item in cart_items:
+        vendor = item.fooditems.vendor
+        if vendor.pk in seen:
+            continue
+        seen.add(vendor.pk)
+        ok, dist, radius = delivery_check(vendor, point)
+        if not ok:
+            problems.append('%s is about %.1f km away and delivers within %d km' % (vendor.vendor_name, dist, radius))
+    if not problems:
+        return None
+    return ('Sorry, we cannot deliver this order to that address: ' + '; '.join(problems) +
+            '. Please pick a closer address or remove those items.')
+
+
 @login_required(login_url='login')
 def place_order(request):
     cart_items = Cart.objects.filter(user=request.user).order_by('created_at')
     if cart_items.count() <= 0:
         return redirect('marketplace')
 
-    if request.method == 'GET' and 'order_number' in request.session:
-        try:
-            old_order = Order.objects.get(
+    # Opening this URL directly (back button, refresh, typed address) must never
+    # show a second blank details form. Send the user to the one checkout page and
+    # pre-fill it from the pending order so nothing has to be typed again.
+    if request.method == 'GET':
+        old_order = None
+        if 'order_number' in request.session:
+            old_order = Order.objects.filter(
                 order_number=request.session['order_number'],
-                is_ordered=False
-            )
+                user=request.user, is_ordered=False,
+            ).first()
+        if old_order:
             request.session['billing_data'] = {
                 'first_name':     old_order.first_name,
                 'last_name':      old_order.last_name,
@@ -116,23 +157,37 @@ def place_order(request):
                 'email':          old_order.email,
                 'address':        old_order.address,
                 'country':        old_order.country,
+                'state':          old_order.state,
                 'city':           old_order.city,
                 'pin_code':       old_order.pin_code,
                 'payment_method': old_order.payment_method,
             }
-            old_order.delete()
-        except Order.DoesNotExist:
-            pass
-        del request.session['order_number']
+        return redirect('checkout')
+
+    from promotions.views import pricing_for_cart, pricing_json
+    from promotions import wallet as promo_wallet
 
     cart_amounts = get_cart_amounts(request)
     subtotal    = cart_amounts['subtotal']
     total_tax   = cart_amounts['tax']
-    grand_total = cart_amounts['grand_total']
     tax_data    = cart_amounts['tax_dict']
+    promo_wallet.sweep_stale_holds(request.user)
+    if request.method == 'POST':
+        # A new attempt replaces the previous unpaid one. Give its wallet points back FIRST so the
+        # new bill sees the full balance.
+        stale = request.session.pop('order_number', None)
+        if stale:
+            for old in Order.objects.filter(order_number=stale, user=request.user, is_ordered=False):
+                promo_wallet.return_order_points(old, 'order_release')
+                old.delete()
+    pricing     = pricing_for_cart(request)
+    grand_total = pricing['payable']          # what the customer actually pays
 
     if request.method == 'POST':
         form = OrderForm(request.POST)
+        area_error = _delivery_area_error(request, cart_items) if form.is_valid() else None
+        if area_error:
+            form.add_error(None, area_error)
         if form.is_valid():
             order                = Order()
             order.first_name     = form.cleaned_data['first_name']
@@ -145,12 +200,25 @@ def place_order(request):
             order.pin_code       = form.cleaned_data['pin_code']
             order.user           = request.user
             order.total          = Decimal(grand_total).quantize(Decimal('0.01'))
+            order.subtotal       = Decimal(subtotal).quantize(Decimal('0.01'))
+            order.offer_discount = pricing['offer_amount']
+            order.offer_label    = pricing['offer_label'][:80]
+            order.coupon_code    = pricing['coupon'].code if pricing['coupon'] else ''
+            order.wallet_used    = pricing['wallet_used']
             order.tax_data       = make_serializable(tax_data)
             order.total_tax      = Decimal(total_tax).quantize(Decimal('0.01'))
             order.payment_method = request.POST.get('payment_method', 'PayPal')
-            order.save()
-            order.order_number   = generate_order_number(order.id)
-            order.save()
+            with transaction.atomic():
+                order.save()
+                order.order_number   = generate_order_number(order.id)
+                order.save()
+                if order.wallet_used > 0:
+                    try:
+                        promo_wallet.hold_for_order(request.user, order, order.wallet_used)
+                    except promo_wallet.InsufficientBalance:
+                        transaction.set_rollback(True)
+                        messages.error(request, 'Your wallet balance changed. Please check the bill and try again.')
+                        return redirect('checkout')
 
             request.session['order_number'] = order.order_number
 
@@ -169,19 +237,29 @@ def place_order(request):
                 'subtotal':    subtotal,
                 'total_tax':   total_tax,
                 'grand_total': grand_total,
+                'pricing':     pricing,
                 'tax_dict':    tax_data,
             }
             return render(request, 'orders/place_order.html', context)
-        else:
-            pass
+        # Invalid details: go back to the SAME checkout page with the errors shown
+        # and everything the user typed still filled in.
+        return render(request, 'marketplace/checkout.html', {
+            'form':        form,
+            'cart_items':  cart_items,
+            'subtotal':    subtotal,
+            'tax_dict':    tax_data,
+            'grand_total': grand_total,
+            'form_errors': True,
+            'selected_payment': request.POST.get('payment_method', ''),
+            'delivery_lat': request.POST.get('delivery_lat', ''),
+            'delivery_lng': request.POST.get('delivery_lng', ''),
+            'pricing':     pricing,
+            'pricing_json': json.dumps(pricing_json(pricing)),
+            'promo_coupon': request.session.get('promo_choice', {}).get('coupon', ''),
+            'promo_wallet': request.session.get('promo_choice', {}).get('wallet', False),
+        })
 
-    billing_data = request.session.pop('billing_data', {})
-    return render(request, 'orders/place_order.html', {
-        'billing_data': billing_data,
-        'subtotal':     subtotal,
-        'grand_total':  grand_total,
-        'tax_dict':     tax_data,
-    })
+    return redirect('checkout')
 
 
 # ─────────────────────────────────────────────
@@ -241,8 +319,19 @@ def _finalize_order(request, order, payment):
 
         order.vendors.set(vendors_seen)
         cart_items.delete()
+        try:
+            from promotions.pricing import record_coupon_use
+            record_coupon_use(order)
+        except Exception:
+            logger.exception('coupon redemption not recorded for %s', order.order_number)
 
     request.session.pop('order_number', None)
+    request.session.pop('promo_choice', None)
+
+    from accounts.notify import notify
+    notify(request.user, 'Order #%s placed' % order.order_number, 'We have sent it to the restaurant.', reverse('my_orders'))
+    for _v in vendors_seen:
+        notify(_v.user, 'New order #%s' % order.order_number, '%s, %s' % (order.name, order.created_at.strftime('%d %b %H:%M')), reverse('vendor_order_detail', args=[order.order_number]))
 
     ordered_food_to_customer = OrderedFood.objects.filter(order=order)
     _safe_send(
@@ -509,6 +598,15 @@ def order_complete(request):
         return redirect('home')
     
     
+def _return_points_safely(order):
+    """A cancelled order gives its wallet points back. Never blocks the cancellation."""
+    try:
+        from promotions.wallet import return_order_points
+        return_order_points(order, 'order_refund')
+    except Exception:
+        logger.exception('wallet points not returned for %s', order.order_number)
+
+
 # ─────────────────────────────────────────────
 # Vendor — update order status (AJAX)
 # ─────────────────────────────────────────────
@@ -559,5 +657,10 @@ def update_order_status(request):
 
     order.status = new_status
     order.save(update_fields=['status', 'updated_at'])
+    if new_status == 'Cancelled':
+        _return_points_safely(order)
+    if order.user_id:
+        from accounts.notify import notify
+        notify(order.user, 'Order #%s: %s' % (order.order_number, new_status), 'Status updated by the restaurant.', reverse('order_detail', args=[order.order_number]))
 
     return JsonResponse({'success': True, 'status': new_status})
