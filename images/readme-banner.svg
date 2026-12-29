@@ -23,7 +23,7 @@
   <g clip-path="url(#c)">
     <rect class="bg" width="1200" height="240"/>
     <rect class="sweep" x="450" width="300" height="240"/>
-    <path class="route" d="M70 190 C 260 40, 420 230, 600 110 S 980 30, 1130 150"/>
+    <path class="route" d="M600 200 C 720 130, 840 210, 960 116 S 1100 60, 1160 120"/>
     <g transform="translate(1000 78)">
       <circle class="pulse" r="16"/><circle class="pulse b" r="16"/>
       <path class="pin" d="M0 -26 C 14 -26 22 -16 22 -6 C 22 10 0 30 0 30 C 0 30 -22 10 -22 -6 C -22 -16 -14 -26 0 -26 Z"/>
